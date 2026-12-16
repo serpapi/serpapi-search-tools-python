@@ -6,12 +6,12 @@ from typing import Any
 
 from serpapi_search_tools._adapters import as_provider_tool
 from serpapi_search_tools._shared import (
+    AsyncSearchClient,
     ProviderName,
     SearchClient,
     SearchResultFormat,
     SearchResultMode,
     SearchRuntime,
-    ToolDefinition,
     object_schema,
     parse_iso_date,
     require_nonempty,
@@ -35,27 +35,6 @@ TRAVEL_CLASS_TO_SERPAPI: Mapping[TravelClass, int] = {
     TravelClass.BUSINESS: 3,
     TravelClass.FIRST: 4,
 }
-
-
-def _runtime(
-    *,
-    api_key: str | None,
-    client: SearchClient | None,
-    default_params: Mapping[str, Any] | None,
-    timeout: float | None,
-    mode: SearchResultMode | str,
-    response_format: SearchResultFormat | str,
-    result_limit: int | None,
-) -> SearchRuntime:
-    return SearchRuntime(
-        api_key=api_key,
-        client=client,
-        default_params=default_params,
-        timeout=timeout,
-        mode=mode,
-        response_format=response_format,
-        result_limit=result_limit,
-    )
 
 
 def _travel_class_value(value: TravelClass | str) -> int:
@@ -164,6 +143,7 @@ def hotels_search(
     include_examples: bool = True,
     api_key: str | None = None,
     client: SearchClient | None = None,
+    async_client: AsyncSearchClient | None = None,
     default_params: Mapping[str, Any] | None = None,
     timeout: float | None = None,
     mode: SearchResultMode | str = SearchResultMode.COMPACT,
@@ -179,10 +159,10 @@ def hotels_search(
     Parameters
     ----------
     provider
-        Agent SDK adapter name, ``"auto"``, or ``"function"``.
+        Agent SDK adapter name, ``"auto"``, ``"function"``, or ``"async-function"``.
     include_examples
         Add a short call example to the model-facing description.
-    api_key, client, default_params, timeout, mode, response_format
+    api_key, client, async_client, default_params, timeout, mode, response_format
         Runtime authentication, custom client, application filters, timeout, and
         response mode and serialization selection.
     result_limit
@@ -197,9 +177,10 @@ def hotels_search(
         A provider-native Google Hotels tool with a closed input schema.
     """
 
-    runtime = _runtime(
+    runtime = SearchRuntime(
         api_key=api_key,
         client=client,
+        async_client=async_client,
         default_params=default_params,
         timeout=timeout,
         mode=mode,
@@ -214,7 +195,7 @@ def hotels_search(
         adults: int = 2,
         children: int = 0,
         children_ages: list[int] | None = None,
-    ) -> str:
+    ) -> dict[str, Any]:
         require_nonempty({"q": query}, "q", label="query")
         check_in = parse_iso_date(check_in_date, field="check_in_date")
         check_out = parse_iso_date(check_out_date, field="check_out_date")
@@ -240,7 +221,7 @@ def hotels_search(
         }
         if ages:
             typed_params["children_ages"] = ",".join(str(age) for age in ages)
-        return runtime.execute(
+        return runtime.prepare(
             engine="google_hotels",
             typed_params=typed_params,
         )
@@ -287,16 +268,7 @@ def hotels_search(
         },
         required=["query", "check_in_date", "check_out_date"],
     )
-    hotels_tool.__annotations__ = {
-        "query": str,
-        "check_in_date": str,
-        "check_out_date": str,
-        "adults": int,
-        "children": int,
-        "children_ages": list[int] | None,
-        "return": str,
-    }
-    return as_provider_tool(ToolDefinition(hotels_tool, name, description, schema), provider)
+    return as_provider_tool(runtime.bind(hotels_tool, name, description, schema), provider)
 
 
 def flights_search(
@@ -305,6 +277,7 @@ def flights_search(
     include_examples: bool = True,
     api_key: str | None = None,
     client: SearchClient | None = None,
+    async_client: AsyncSearchClient | None = None,
     default_params: Mapping[str, Any] | None = None,
     timeout: float | None = None,
     mode: SearchResultMode | str = SearchResultMode.COMPACT,
@@ -321,10 +294,10 @@ def flights_search(
     Parameters
     ----------
     provider
-        Agent SDK adapter name, ``"auto"``, or ``"function"``.
+        Agent SDK adapter name, ``"auto"``, ``"function"``, or ``"async-function"``.
     include_examples
         Add a short call example to the model-facing description.
-    api_key, client, default_params, timeout, mode, response_format
+    api_key, client, async_client, default_params, timeout, mode, response_format
         Runtime authentication, custom client, application filters, timeout, and
         response mode and serialization selection.
     result_limit
@@ -339,9 +312,10 @@ def flights_search(
         A provider-native Google Flights route-search tool.
     """
 
-    runtime = _runtime(
+    runtime = SearchRuntime(
         api_key=api_key,
         client=client,
+        async_client=async_client,
         default_params=default_params,
         timeout=timeout,
         mode=mode,
@@ -359,7 +333,7 @@ def flights_search(
         children: int = 0,
         infants_in_seat: int = 0,
         infants_on_lap: int = 0,
-    ) -> str:
+    ) -> dict[str, Any]:
         departure = _normalize_airport_codes(
             require_nonempty({"departure_id": departure_id}, "departure_id")
         )
@@ -393,7 +367,7 @@ def flights_search(
         def validate(params: dict[str, Any]) -> None:
             _validate_flight_filters(params)
 
-        return runtime.execute(
+        return runtime.prepare(
             engine="google_flights",
             typed_params=typed_params,
             validator=validate,
@@ -445,19 +419,7 @@ def flights_search(
         properties,
         required=["departure_id", "arrival_id", "outbound_date"],
     )
-    flights_tool.__annotations__ = {
-        "departure_id": str,
-        "arrival_id": str,
-        "outbound_date": str,
-        "return_date": str | None,
-        "travel_class": TravelClass,
-        "adults": int,
-        "children": int,
-        "infants_in_seat": int,
-        "infants_on_lap": int,
-        "return": str,
-    }
-    return as_provider_tool(ToolDefinition(flights_tool, name, description, schema), provider)
+    return as_provider_tool(runtime.bind(flights_tool, name, description, schema), provider)
 
 
 def travel_explore_search(
@@ -466,6 +428,7 @@ def travel_explore_search(
     include_examples: bool = True,
     api_key: str | None = None,
     client: SearchClient | None = None,
+    async_client: AsyncSearchClient | None = None,
     default_params: Mapping[str, Any] | None = None,
     timeout: float | None = None,
     mode: SearchResultMode | str = SearchResultMode.COMPACT,
@@ -482,10 +445,10 @@ def travel_explore_search(
     Parameters
     ----------
     provider
-        Agent SDK adapter name, ``"auto"``, or ``"function"``.
+        Agent SDK adapter name, ``"auto"``, ``"function"``, or ``"async-function"``.
     include_examples
         Add a short call example to the model-facing description.
-    api_key, client, default_params, timeout, mode, response_format
+    api_key, client, async_client, default_params, timeout, mode, response_format
         Runtime authentication, custom client, application filters, timeout, and
         response mode and serialization selection.
     result_limit
@@ -500,9 +463,10 @@ def travel_explore_search(
         A provider-native Google Travel Explore tool.
     """
 
-    runtime = _runtime(
+    runtime = SearchRuntime(
         api_key=api_key,
         client=client,
+        async_client=async_client,
         default_params=default_params,
         timeout=timeout,
         mode=mode,
@@ -521,7 +485,7 @@ def travel_explore_search(
         children: int = 0,
         infants_in_seat: int = 0,
         infants_on_lap: int = 0,
-    ) -> str:
+    ) -> dict[str, Any]:
         departure = _normalize_airport_codes(
             require_nonempty({"departure_id": departure_id}, "departure_id")
         )
@@ -573,7 +537,7 @@ def travel_explore_search(
                     "Google Travel Explore travel_mode and interest cannot be combined."
                 )
 
-        return runtime.execute(
+        return runtime.prepare(
             engine="google_travel_explore",
             typed_params=typed_params,
             validator=validate,
@@ -621,19 +585,4 @@ def travel_explore_search(
         **_common_travel_properties(),
     }
     schema = object_schema(properties, required=["departure_id"])
-    travel_explore_tool.__annotations__ = {
-        "departure_id": str,
-        "arrival_id": str | None,
-        "arrival_area_id": str | None,
-        "outbound_date": str | None,
-        "return_date": str | None,
-        "travel_class": TravelClass,
-        "adults": int,
-        "children": int,
-        "infants_in_seat": int,
-        "infants_on_lap": int,
-        "return": str,
-    }
-    return as_provider_tool(
-        ToolDefinition(travel_explore_tool, name, description, schema), provider
-    )
+    return as_provider_tool(runtime.bind(travel_explore_tool, name, description, schema), provider)

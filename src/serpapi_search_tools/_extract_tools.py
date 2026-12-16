@@ -7,13 +7,14 @@ from urllib.parse import urlsplit
 
 from serpapi_search_tools._adapters import as_provider_tool
 from serpapi_search_tools._shared import (
+    AsyncExtractClient,
+    ClientResult,
     ExtractClient,
     ProviderName,
     SearchResultFormat,
     SearchResultMode,
     SearchRuntime,
     SerpApiSearchError,
-    ToolDefinition,
     object_schema,
     require_nonempty,
 )
@@ -34,7 +35,7 @@ _COLLECTIONS = {
 class ExtractRuntime(SearchRuntime):
     """Run Extract API operations through the shared client runtime."""
 
-    def extract(self, url: str, operation: _Operation) -> str:
+    def prepare_extract(self, url: str, operation: _Operation) -> dict[str, Any]:
         url = require_nonempty({"url": url}, "url", label="url")
         try:
             parsed = urlsplit(url)
@@ -60,10 +61,16 @@ class ExtractRuntime(SearchRuntime):
                     "search_parameters.engine,search_metadata.status"
                 )
         params["output"] = "md" if markdown else "json"
-        result = self._request(params, extract=True)
+        return params
 
+    def _format_result(self, params: dict[str, Any], result: ClientResult) -> str:
+        markdown = self.response_format is SearchResultFormat.MARKDOWN
         if not markdown and isinstance(result, Mapping):
-            payload = _compact_extract_result(result, operation) if compact_json else dict(result)
+            payload = (
+                _compact_extract_result(result, params["mode"])
+                if self.mode is SearchResultMode.COMPACT
+                else dict(result)
+            )
             return json.dumps(payload, default=str, ensure_ascii=False, separators=(",", ":"))
         if markdown and isinstance(result, str):
             return result
@@ -111,6 +118,7 @@ def _extract_tool(
     include_examples: bool,
     api_key: str | None,
     client: ExtractClient | None,
+    async_client: AsyncExtractClient | None,
     default_params: Mapping[str, Any] | None,
     timeout: float | None,
     mode: SearchResultMode | str,
@@ -129,6 +137,7 @@ def _extract_tool(
     runtime = ExtractRuntime(
         api_key=api_key,
         client=client,
+        async_client=async_client,
         default_params=default_params,
         timeout=timeout,
         mode=mode,
@@ -136,8 +145,8 @@ def _extract_tool(
         result_limit=None,
     )
 
-    def extract(url: str) -> str:
-        return runtime.extract(url, operation)
+    def extract(url: str) -> dict[str, Any]:
+        return runtime.prepare_extract(url, operation)
 
     description = _DESCRIPTIONS[operation]
     if include_examples:
@@ -146,7 +155,7 @@ def _extract_tool(
         {"url": {"type": "string", "description": "The absolute http(s) URL to extract."}},
         required=["url"],
     )
-    return as_provider_tool(ToolDefinition(extract, name, description, schema), provider)
+    return as_provider_tool(runtime.bind(extract, name, description, schema), provider)
 
 
 def web_fetch(
@@ -155,6 +164,7 @@ def web_fetch(
     include_examples: bool = True,
     api_key: str | None = None,
     client: ExtractClient | None = None,
+    async_client: AsyncExtractClient | None = None,
     default_params: Mapping[str, Any] | None = None,
     timeout: float | None = None,
     mode: SearchResultMode | str = SearchResultMode.COMPACT,
@@ -166,10 +176,10 @@ def web_fetch(
     Parameters
     ----------
     provider
-        Agent SDK adapter name, ``"auto"``, or ``"function"`` for a callable.
+        Agent SDK adapter name, ``"auto"``, ``"function"``, or ``"async-function"``.
     include_examples
         Add a URL example to the model-facing description.
-    api_key, client, timeout
+    api_key, client, async_client, timeout
         Authentication, optional client, and transport timeout in seconds.
         Clients must implement ``extract(params)``.
     default_params
@@ -196,6 +206,7 @@ def web_fetch(
         include_examples=include_examples,
         api_key=api_key,
         client=client,
+        async_client=async_client,
         default_params=default_params,
         timeout=timeout,
         mode=mode,
@@ -210,6 +221,7 @@ def web_map(
     include_examples: bool = True,
     api_key: str | None = None,
     client: ExtractClient | None = None,
+    async_client: AsyncExtractClient | None = None,
     default_params: Mapping[str, Any] | None = None,
     timeout: float | None = None,
     mode: SearchResultMode | str = SearchResultMode.COMPACT,
@@ -229,6 +241,7 @@ def web_map(
         include_examples=include_examples,
         api_key=api_key,
         client=client,
+        async_client=async_client,
         default_params=default_params,
         timeout=timeout,
         mode=mode,
@@ -243,6 +256,7 @@ def web_crawl(
     include_examples: bool = True,
     api_key: str | None = None,
     client: ExtractClient | None = None,
+    async_client: AsyncExtractClient | None = None,
     default_params: Mapping[str, Any] | None = None,
     timeout: float | None = None,
     mode: SearchResultMode | str = SearchResultMode.COMPACT,
@@ -263,6 +277,7 @@ def web_crawl(
         include_examples=include_examples,
         api_key=api_key,
         client=client,
+        async_client=async_client,
         default_params=default_params,
         timeout=timeout,
         mode=mode,

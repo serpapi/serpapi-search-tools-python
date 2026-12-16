@@ -240,6 +240,23 @@ travel_tools = [
 
 These constructors create hotel, flight, and destination-discovery tools for the detected agent SDK. Read the [Hotels](https://serpapi.github.io/serpapi-search-tools-python/user-guide/hotels_search.html), [Flights](https://serpapi.github.io/serpapi-search-tools-python/user-guide/flights_search.html), and [Travel Explore](https://serpapi.github.io/serpapi-search-tools-python/user-guide/travel_explore_search.html) guides for their date, occupancy, location ID, and trip rules.
 
+## Async tools
+
+Starting in 1.2, register tools as before. On Python 3.11+, compatible agent SDKs use `serpapi.AsyncClient` for async calls. The base install includes the async transport. Python 3.10 runs built-in requests in a worker thread instead.
+
+For plain Python, `provider="function"` still returns a synchronous function. Use `provider="async-function"` to await a tool without an agent:
+
+```python
+import asyncio
+
+from serpapi_search_tools import web_search
+
+search = web_search(provider="async-function")
+print(asyncio.run(search(query="coffee")))
+```
+
+If you call SDK callbacks directly instead of through an agent, [check which callbacks now need `await`](https://serpapi.github.io/serpapi-search-tools-python/user-guide/frameworks.html#sync-and-async-execution).
+
 ## Configure tools
 
 Every constructor accepts:
@@ -250,6 +267,7 @@ Every constructor accepts:
 | `include_examples` | Include or omit a short example in the model description                                              |
 | `api_key`          | Explicit SerpApi key                                                                                  |
 | `client`           | Custom object with `search(params)` for search tools or `extract(params)` for `web_fetch`, `web_map`, and `web_crawl`, for caching, interception, or tests |
+| `async_client`     | Caller-owned async client for sharing a connection pool across tools on the same event loop |
 | `default_params`   | Application-controlled SerpApi options                                                                |
 | `timeout`          | Timeout passed to the SerpApi SDK client                                                              |
 | `name`             | Tool name presented to the model                                                                      |

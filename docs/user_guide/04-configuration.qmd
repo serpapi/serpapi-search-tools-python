@@ -43,6 +43,7 @@ All constructors accept these options:
 | `provider` | `"auto"` | Usually omit it. Select an SDK explicitly when multiple supported SDKs are installed. |
 | `api_key` | `None` | Pass a SerpApi key from a secret manager instead of using an environment variable. |
 | `client` | `None` | Replace the built-in client for tests, caching, logging, retries, or response reduction. |
+| `async_client` | `None` | Share an async client across tools on the same event loop. |
 | `default_params` | `None` | Set supported SerpApi options such as locale, currency, filters, or pagination in application code. |
 | `timeout` | `None` | Set a request timeout on the built-in SerpApi client. |
 | `mode` | `SearchResultMode.COMPACT` | Return the main result data; use `SearchResultMode.FULL` to keep supporting sections and all fields on retained results. |
@@ -273,11 +274,51 @@ The key is resolved when a request runs. Creating a tool or inspecting its
 schema does not contact SerpApi. In production, you can pass `api_key=` using a
 value read from your secret manager.
 
+## Async calls
+
+Create the tool normally and let the [agent SDK](frameworks.html#sync-and-async-execution)
+invoke it. With no SDK installed, `provider="auto"` still returns a synchronous
+function. Select `provider="async-function"` for a plain Python coroutine
+function. Await the call, not the constructor.
+
+On Python 3.11 and later, the built-in async path opens and closes a
+`serpapi.AsyncClient` per invocation. If closing the client fails, the tool
+logs a warning without the exception details and preserves the result, request
+error, or cancellation. To reuse connections across calls, pass your own
+client and close it after all calls finish:
+
+```python
+import asyncio
+import os
+
+import serpapi
+
+from serpapi_search_tools import news_search, web_search
+
+
+async def research(topic):
+    async with serpapi.AsyncClient(api_key=os.environ["SERPAPI_API_KEY"], timeout=20) as client:
+        web = web_search(provider="async-function", async_client=client)
+        news = news_search(provider="async-function", async_client=client)
+        return await asyncio.gather(web(query=topic), news(query=topic))
+
+
+pages, headlines = asyncio.run(research("coffee"))
+```
+
+Keep the client on one event loop. If an SDK creates its own loop for a
+synchronous runner, use its async runner to share an existing client.
+In a notebook or async application, use `await research("coffee")` instead
+of `asyncio.run()`. Python `asyncio` is separate from SerpApi's server-side
+`async` search jobs. Each tool still returns the completed result.
+
 ## Custom clients
 
 Pass `client=` for deterministic tests, caching, logging, retries, or a company
-HTTP wrapper. Search tools require a synchronous `search(params)` method;
-`web_fetch`, `web_map`, and `web_crawl` require a synchronous `extract(params)` method. A client shared
+HTTP wrapper. Use `client=` for synchronous methods and `async_client=` for
+`async def` methods or callable objects with an `async def __call__` method.
+Search tools require `search(params)`; `web_fetch`,
+`web_map`, and `web_crawl` require `extract(params)`. A client shared
 between both kinds of tools needs both methods. Each method must return a
 string for Markdown output or a mapping for JSON output.
 
@@ -304,9 +345,16 @@ tool = hotels_search(
 )
 ```
 
-When a custom client is supplied, the package does not create the built-in
-client or read a SerpApi key. Calls made by the agent use the supplied client's
-`search(params)` or `extract(params)` method, according to the tool.
+When you supply a client, the package never closes it or falls back to live
+credentials. Configure authentication and timeouts on the client itself.
+
+- With both clients, sync calls use `client` and async calls use `async_client`.
+- With only `client`, async calls run it in a worker thread. Python 3.10 also
+  uses a worker for the built-in client. Cancelling the await does not stop a
+  blocking request already in progress.
+- With only `async_client`, use async invocation. Sync-only adapters reject
+  that configuration, and tools with both callbacks reject a sync call. You
+  can supply a compatible async client even on Python 3.10.
 
 For complete combinations built from these options, continue with
 [Recipes](recipes.html) or [Runnable examples](examples.html).
