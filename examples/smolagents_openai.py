@@ -40,6 +40,7 @@ def main() -> None:
         tools=[
             videos_search(
                 provider="smolagents",
+                allowed_engines=["youtube"],
                 default_params={"hl": "en", "gl": "us"},
                 result_limit=3,
                 include_examples=False,

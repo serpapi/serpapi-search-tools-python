@@ -1,0 +1,30 @@
+---
+title: AI search
+guide-section: Search tools
+---
+
+# Inspect answers with `ai_search`
+
+Pass a `query` to one AI search source at a time. Use this tool to compare
+what different services say or which sources they cite. Verify claims using
+the original pages; a generated answer is not independent evidence.
+
+```python
+from serpapi_search_tools import ai_search
+
+answers = ai_search(provider="function", allowed_engines=["google_ai_mode", "brave_ai_mode"])
+print(answers(query="How do Python wheels work?", engine="brave_ai_mode"))
+```
+
+Choose [google_ai_mode](https://serpapi.com/google-ai-mode-api) (default),
+[brave_ai_mode](https://serpapi.com/brave-ai-mode-api),
+[bing_copilot](https://serpapi.com/bing-copilot-api),
+[duck_ai](https://serpapi.com/duck-ai-api) or
+[google_gemini](https://serpapi.com/google-gemini-api).
+Bing Copilot allows up to 4,000 URL-encoded characters.
+
+Compact JSON keeps `text_blocks` and `references` when provided. If there are
+no text blocks, it keeps the available `markdown` or `reconstructed_markdown`
+answer instead. Compact
+Markdown preserves the answer body, including free-form text and references.
+There is no `result_limit`: truncating lists could break citation indexes.

@@ -252,6 +252,25 @@ engine: google_flights
     assert "| 3 | LHR | CDG |" in result
 
 
+@pytest.mark.parametrize("mode", ["compact", "full"])
+def test_wrapped_ebay_shipping_cell_does_not_bypass_result_limit(mode: str) -> None:
+    response = """## Organic Results
+
+| Title | Shipping | Product Id |
+| --- | --- | --- |
+| First | Free | 1 |
+| Second | Standard
+delivery | 2 |
+| Third | Free | 3 |
+"""
+    tool = shopping_search(
+        provider="function", client=MarkdownClient(response), result_limit=2, mode=mode
+    )
+    result = tool(query="grinder", engine="ebay")
+    assert "| Second | Standard delivery | 2 |" in result
+    assert "Third" not in result
+
+
 def test_full_markdown_with_no_limit_is_returned_byte_for_byte() -> None:
     response = "---\nengine: google\n---\n## Organic Results\n\nOriginal spacing.\n"
     runtime = SearchRuntime(

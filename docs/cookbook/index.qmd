@@ -15,7 +15,7 @@ The cookbook uses compact Markdown responses from each SerpApi tool. The agents 
 
 | SDK | Outcome | Search capabilities |
 | --- | --- | --- |
-| [LangChain](langchain.html) | Deep market research brief | Web and news |
+| [LangChain](langchain.html) | Deep market research brief | Web, news, papers, jobs, forums and AI answers |
 | [LangGraph](langgraph.html) | Product-launch intelligence | Web, news, and shopping |
 | [CrewAI](crewai.html) | Collaborative trip plan | Flights, hotels, and maps |
 | [LlamaIndex](llamaindex.html) | Remote-work destination brief | Travel explore, web, and maps |

@@ -1,12 +1,12 @@
 ---
 title: LangChain deep market research
-description: Create a source-backed market brief with web and news search.
+description: Compare reporting, technical research and hiring signals for a market brief.
 ---
 
 # LangChain deep market research
 
 - **Agent pattern:** Plan-and-research agent
-- **Search surfaces:** Web and news
+- **Search surfaces:** Web, news, papers, jobs, forums and AI answers
 - **Saved artifact:** `langchain-market-research.md`
 
 ## What you'll build
@@ -43,11 +43,15 @@ agent = create_agent(
             provider="langchain",
             allowed_engines=["google_light", "bing"],
         ),
-        news_search(provider="langchain"),
+        news_search(provider="langchain", allowed_engines=["google_news"]),
+        scholar_search(provider="langchain", result_limit=3),
+        jobs_search(provider="langchain", result_limit=3),
+        forums_search(provider="langchain", result_limit=3),
+        ai_search(provider="langchain"),
     ],
     system_prompt=(
         "Make a short plan before searching, distinguish current reporting "
-        "from durable background sources, and never present unsupported claims as fact."
+        "from durable background sources, and verify leads from forums and AI answers."
     ),
 )
 result = agent.invoke({"messages": [{"role": "user", "content": PROMPT}]})
@@ -82,13 +86,13 @@ Set `COOKBOOK_PROMPT` to reuse the same research discipline for another market.
 
 ## SerpApi tools used
 
-`web_search` gathers durable market and company sources, while `news_search`
-finds recent developments. Their separate schemas help the agent plan each
-search against the right evidence type and compare sources before writing the
-brief.
+`web_search` gathers background sources and `news_search` finds recent
+developments. `scholar_search` checks technical claims and `jobs_search`
+looks for hiring signals. The agent treats `forums_search` and `ai_search`
+as leads and verifies claims against independent sources.
 
 **Framework pattern:** The research workflow follows LangChain's Deep Agents
-from scratch guide and uses SerpApi web and news tools.
+from scratch guide.
 
 - [Open the runnable recipe](https://github.com/serpapi/serpapi-search-tools-python/tree/main/cookbook/langchain)
 - [View LangChain's source guide](https://docs.langchain.com/oss/python/langchain/deep-agent-from-scratch)

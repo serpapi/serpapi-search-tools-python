@@ -1,0 +1,23 @@
+---
+title: Scholar search
+guide-section: Search tools
+---
+
+# Find publications with `scholar_search`
+
+Supply a `query` and optionally `year_from` and `year_to`. Both bounds are
+inclusive four-digit integers. The lower bound cannot exceed the upper bound.
+
+```python
+from serpapi_search_tools import scholar_search
+
+papers = scholar_search(provider="function", response_format="json", result_limit=5)
+print(papers(query="battery recycling", year_from=2020, year_to=2025))
+```
+
+The default [Google Scholar](https://serpapi.com/google-scholar-api) engine
+(`google_scholar`) returns `organic_results`, including publication and citation
+metadata where available. Set `engine="search_index"` to search the
+[Search Index](https://serpapi.com/search-index-api) publication corpus
+(`publication_results`, in preview). Both engines use `as_ylo` and `as_yhi`.
+Use [`web_fetch`](web_fetch.html) separately for publicly accessible articles.

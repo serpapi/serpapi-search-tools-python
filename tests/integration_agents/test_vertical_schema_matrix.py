@@ -7,11 +7,19 @@ import pytest
 from optional_dependencies import import_optional
 
 from serpapi_search_tools import (
+    _SUPPORTED_ENGINES_BY_TOOL,
+    ai_search,
     flights_search,
+    forums_search,
     hotels_search,
     images_search,
+    jobs_search,
     maps_search,
     news_search,
+    place_details,
+    place_reviews,
+    product_details,
+    scholar_search,
     shopping_search,
     travel_explore_search,
     videos_search,
@@ -19,6 +27,7 @@ from serpapi_search_tools import (
     web_fetch,
     web_map,
     web_search,
+    youtube_transcript,
 )
 
 pytestmark = pytest.mark.integration
@@ -51,11 +60,19 @@ SCHEMA_CASES: list[tuple[Callable[..., Any], set[str], set[str]]] = [
     (web_map, {"url"}, {"url"}),
     (web_crawl, {"url"}, {"url"}),
     (web_search, {"query", "engine"}, {"query"}),
-    (news_search, {"query"}, {"query"}),
+    (news_search, {"query", "engine"}, {"query"}),
     (maps_search, {"query", "location", "zoom", "nearby"}, {"query"}),
-    (images_search, {"query"}, {"query"}),
+    (images_search, {"query", "engine"}, {"query"}),
     (shopping_search, {"query", "engine"}, {"query"}),
-    (videos_search, {"query"}, {"query"}),
+    (videos_search, {"query", "engine"}, {"query"}),
+    (ai_search, {"query", "engine"}, {"query"}),
+    (forums_search, {"query"}, {"query"}),
+    (jobs_search, {"query", "location", "engine"}, {"query"}),
+    (scholar_search, {"query", "year_from", "year_to", "engine"}, {"query"}),
+    (youtube_transcript, {"video_id", "language_code"}, {"video_id"}),
+    (product_details, {"product_id", "page_token", "engine"}, set()),
+    (place_details, {"place_id", "engine"}, {"place_id"}),
+    (place_reviews, {"place_id", "engine"}, {"place_id"}),
     (
         hotels_search,
         {"query", "check_in_date", "check_out_date", "adults", "children", "children_ages"},
@@ -110,15 +127,22 @@ def test_installed_sdk_preserves_each_public_input_shape(
         "client": NoSearchClient(),
         "include_examples": False,
     }
-    if factory is web_search:
-        kwargs.update(allowed_engines=["google_light", "bing"], default_engine="bing")
+    if "engine" in properties:
+        allowed = _SUPPORTED_ENGINES_BY_TOOL[factory.__name__][-2:]
+        kwargs.update(allowed_engines=allowed, default_engine=allowed[-1])
     tool = factory(**kwargs)
     schema = _normalized_schema(provider, tool)
 
     assert set(schema["properties"]) == properties
-    assert set(schema["required"]) == required
+    assert set(schema.get("required", [])) == required
     assert "search_query" not in schema["properties"]
     assert "serpapi_params" not in schema["properties"]
+    if "engine" in properties:
+        assert _enum_values(schema, "engine") == set(kwargs["allowed_engines"])
+    if factory is scholar_search:
+        for year in ("year_from", "year_to"):
+            bounds = _property_schema(schema, year)
+            assert (bounds["minimum"], bounds["maximum"]) == (1000, 9999)
     if factory in {flights_search, travel_explore_search}:
         assert "query" not in schema["properties"]
 

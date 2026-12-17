@@ -1,0 +1,23 @@
+---
+title: YouTube transcript
+guide-section: Search tools
+---
+
+# Read timestamped captions with `youtube_transcript`
+
+Pass an 11-character `video_id` or a YouTube video URL from
+[`videos_search`](videos_search.html). Watch, Shorts, embed, live and
+`youtu.be` links are supported. No media is downloaded.
+
+```python
+from serpapi_search_tools import youtube_transcript
+
+read = youtube_transcript(provider="function", result_limit=20)
+print(read(video_id="https://youtu.be/aircAruvnKk", language_code="en"))
+```
+
+`result_limit` caps timestamped segments, not seconds. The default is the
+entire transcript. `language_code` is a preference: if unavailable, the
+[YouTube Video Transcript API](https://serpapi.com/youtube-video-transcript)
+can select another track. Compact JSON keeps `transcript` and
+`available_transcripts`, including selection metadata when supplied.

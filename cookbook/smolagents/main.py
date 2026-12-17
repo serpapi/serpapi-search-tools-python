@@ -59,12 +59,14 @@ def main() -> None:
             ),
             images_search(
                 provider="smolagents",
+                allowed_engines=["google_images"],
                 default_params={"hl": "en", "gl": "us", "safe": "active"},
                 result_limit=5,
                 include_examples=False,
             ),
             videos_search(
                 provider="smolagents",
+                allowed_engines=["youtube"],
                 default_params={"hl": "en", "gl": "us"},
                 result_limit=5,
                 include_examples=False,

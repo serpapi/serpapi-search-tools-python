@@ -6,7 +6,7 @@ guide-section: Search tools
 # Web search with `web_search`
 
 `web_search` gives an agent general webpages from Google, Google Light, Bing,
-Yahoo, or DuckDuckGo. It is the best default for research that does not require
+Yahoo, DuckDuckGo, Brave, Search Index or Startpage. It is the best default for research that does not require
 a specialized result type.
 
 ## When to use it
@@ -36,18 +36,20 @@ With one supported SDK installed, `tool` is native to that SDK.
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `query` | string | yes | The words or question to search for |
-| `engine` | enum | no | Search source: `google_light`, `google`, `bing`, `yahoo`, or `duckduckgo`; omit for the configured default |
+| `engine` | enum | no | `google_light`, `google`, `bing`, `yahoo`, `duckduckgo`, `brave`, `search_index`, `duckduckgo_light`, `startpage` |
 
 The package maps the friendly `query` field to each engine's native parameter:
-Google, Google Light, Bing, and DuckDuckGo use `q`; Yahoo uses `p`.
+Yahoo uses `p`; the other engines use `q`. Search Index is in preview.
+Use [`scholar_search`](scholar_search.html) for its publication corpus.
 
 ## Configure the tool
 
 | Constructor option | Default | Use it for |
 | --- | --- | --- |
 | `provider` | `"auto"` | Detect the installed SDK, or select an explicit SDK in multi-SDK environments |
-| `allowed_engines` | all five engines | Restrict the enum visible to the model |
+| `allowed_engines` | all supported engines | Restrict the enum visible to the model |
 | `default_engine` | `google_light` when allowed | Choose the engine used when the model omits `engine` |
+| `engine_params` | `None` | Override shared parameters for individual allowed engines |
 | `default_params` | `None` | Fix engine parameters such as locale, filters, or pagination in application code |
 | `mode` | `compact` | Return the main web result sections; use `SearchResultMode.FULL` to keep supporting sections and all fields on retained results |
 | `response_format` | `markdown` | Return Markdown by default, or use `SearchResultFormat.JSON` for structured fields |
@@ -89,8 +91,9 @@ us_web = web_search(
 
 Common needs include locale, geographic targeting, pagination, safe search,
 and date filters. Parameter names and accepted values differ by engine. If you
-need engine-specific defaults, create separate tool instances instead of
-sending one `default_params` dictionary to several incompatible engines.
+need engine-specific defaults, use `engine_params`, for example
+`engine_params={"search_index": {"mode": "deep"}}`. This native setting is
+independent of the constructor's compact/full output mode.
 
 Use `result_limit` for a consistent limit across web engines. A DuckDuckGo-only tool can also use `default_params={"m": 20}` to control how many results DuckDuckGo retrieves. Pagination parameters differ by engine; see the linked API references for supported values.
 
@@ -115,6 +118,10 @@ Result sections are optional. Use `mode=SearchResultMode.FULL` when application 
 
 - [Google Search API](https://serpapi.com/search-api)
 - [Google Light Search API](https://serpapi.com/google-light-api)
+- [Brave](https://serpapi.com/brave-search-api)
+- [Search Index](https://serpapi.com/search-index-api)
+- [DuckDuckGo Light](https://serpapi.com/duckduckgo-light-api)
+- [Startpage](https://serpapi.com/startpage-search-api)
 - [Bing Search API](https://serpapi.com/bing-search-api)
 - [Yahoo Search API](https://serpapi.com/yahoo-search-api)
 - [DuckDuckGo Search API](https://serpapi.com/duckduckgo-search-api)

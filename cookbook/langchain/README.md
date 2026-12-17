@@ -13,8 +13,9 @@ guide and its
 [companion GitHub repository](https://github.com/langchain-ai/deep-agents-from-scratch).
 
 This adaptation was **enhanced with SerpApi** by replacing the original search
-dependency with typed `web_search` and `news_search` tools from
-`serpapi-search-tools`.
+dependency with `web_search`, `news_search`, `scholar_search`, `jobs_search`,
+`forums_search` and `ai_search`. The agent uses papers for technical evidence,
+job listings for hiring signals and community or AI answers as research leads.
 
 ## Run
 

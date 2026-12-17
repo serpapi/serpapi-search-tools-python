@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections.abc import Callable, Iterable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -43,7 +44,6 @@ _COMPACT_DROPPED_RESULT_KEYS_BY_ENGINE: Mapping[str, frozenset[str]] = {
     ),
     "google_shopping": frozenset(
         {
-            "immersive_product_page_token",
             "serpapi_immersive_product_api",
             "serpapi_thumbnail",
             "source_icon",
@@ -90,19 +90,58 @@ _SAFE_SEARCH_INFORMATION_KEYS = (
     "time_taken_displayed",
     "organic_results_state",
 )
+_AI_ENGINES = {"google_ai_mode", "brave_ai_mode", "bing_copilot", "duck_ai", "google_gemini"}
 _COMPACT_RESULT_KEYS_BY_ENGINE: Mapping[str, tuple[str, ...]] = {
+    **dict.fromkeys(_AI_ENGINES, ("text_blocks", "references")),
+    "google_scholar": ("organic_results",),
+    "google_forums": ("organic_results",),
+    "google_jobs": ("jobs_results",),
+    "indeed_jobs": ("jobs_results",),
+    "glassdoor_jobs": ("jobs_results",),
+    "upwork_jobs": ("organic_results",),
+    "youtube_video_transcript": ("transcript", "available_transcripts"),
+    "google_product": ("product_results",),
+    "amazon_product": ("product_results", "purchase_options", "product_details"),
+    "walmart_product": ("product_result", "reviews_results"),
+    "ebay_product": ("product_results", "seller_results"),
+    "yelp_place": ("place_results",),
+    "tripadvisor_place": ("place_result",),
+    "google_maps_reviews": ("reviews",),
+    "yelp_reviews": ("reviews",),
+    "tripadvisor_reviews": ("reviews",),
     "google": ("answer_box", "knowledge_graph", "ai_overview", "organic_results"),
     "google_light": _GOOGLE_LIGHT_RESULT_KEYS,
     "bing": ("answer_box", "knowledge_graph", "copilot_answer", "organic_results"),
     "yahoo": ("answer_box", "knowledge_graph", "organic_results"),
     "duckduckgo": ("knowledge_graph", "organic_results"),
+    "duckduckgo_light": ("organic_results",),
+    "startpage": ("organic_results",),
+    "brave": ("organic_results", "related_questions"),
+    "search_index": ("organic_results", "publication_results"),
     "google_news": ("news_results",),
+    "google_news_light": ("news_results", "top_stories"),
+    "bing_news": ("organic_results",),
+    "brave_news": ("news_results",),
+    "duckduckgo_news": ("news_results",),
     "google_maps": ("local_results", "place_results"),
     "google_images": ("images_results",),
+    "google_images_light": ("images_results",),
+    "bing_images": ("images_results",),
+    "brave_images": ("images_results",),
+    "duckduckgo_images": ("images_results",),
     "google_shopping": ("shopping_results",),
+    "google_shopping_light": ("shopping_results", "categorized_shopping_results"),
+    "bing_shopping": ("shopping_results",),
+    "duckduckgo_shopping": ("shopping_results",),
+    "target": ("organic_results",),
+    "best_buy": ("organic_results",),
     "amazon": ("organic_results",),
     "walmart": ("organic_results",),
     "ebay": ("organic_results",),
+    "google_videos": ("video_results",),
+    "google_videos_light": ("video_results",),
+    "bing_videos": ("video_results", "shorts_results"),
+    "brave_videos": ("video_results",),
     "youtube": (
         "video_results",
         "shorts_results",
@@ -115,66 +154,13 @@ _COMPACT_RESULT_KEYS_BY_ENGINE: Mapping[str, tuple[str, ...]] = {
     "google_flights": ("best_flights", "other_flights"),
     "google_travel_explore": ("destinations",),
 }
-_COMPACT_MARKDOWN_HEADINGS_BY_ENGINE: Mapping[str, tuple[str, ...]] = {
-    "google": ("Answer Box", "Knowledge Graph", "AI Overview", "Organic Results"),
-    "google_light": (
-        "Answer Box",
-        "Knowledge Graph",
-        "Organic Results",
-        "Related Questions",
-        "Related Searches",
-        "Top Stories",
-    ),
-    "bing": ("Answer Box", "Knowledge Graph", "Copilot Answer", "Organic Results"),
-    "yahoo": ("Answer Box", "Knowledge Graph", "Organic Results"),
-    "duckduckgo": ("Knowledge Graph", "Organic Results"),
-    "google_news": ("News Results",),
-    "google_maps": ("Local Results", "Place Results"),
-    "google_images": ("Images Results",),
-    "google_shopping": ("Shopping Results",),
-    "amazon": ("Organic Results",),
-    "walmart": ("Organic Results",),
-    "ebay": ("Organic Results",),
-    "youtube": (
-        "Video Results",
-        "Shorts Results",
-        "Channel Results",
-        "Playlist Results",
-        "Movie Results",
-        "Category Results",
-    ),
-    "google_hotels": ("Properties",),
-    "google_flights": ("Best Flights", "Other Flights"),
-    "google_travel_explore": ("Destinations",),
-}
-_LIMITED_MARKDOWN_HEADINGS_BY_ENGINE: Mapping[str, frozenset[str]] = {
-    "google": frozenset({"Organic Results"}),
-    "google_light": frozenset(
-        {"Organic Results", "Related Questions", "Related Searches", "Top Stories"}
-    ),
-    "bing": frozenset({"Organic Results"}),
-    "yahoo": frozenset({"Organic Results"}),
-    "duckduckgo": frozenset({"Organic Results"}),
-    "google_news": frozenset({"News Results"}),
-    "google_maps": frozenset({"Local Results"}),
-    "google_images": frozenset({"Images Results"}),
-    "google_shopping": frozenset({"Shopping Results"}),
-    "amazon": frozenset({"Organic Results"}),
-    "walmart": frozenset({"Organic Results"}),
-    "ebay": frozenset({"Organic Results"}),
-    "youtube": frozenset(
-        {
-            "Video Results",
-            "Shorts Results",
-            "Channel Results",
-            "Playlist Results",
-            "Movie Results",
-            "Category Results",
-        }
-    ),
-    "google_hotels": frozenset({"Properties"}),
-    "google_flights": frozenset({"Best Flights", "Other Flights"}),
-    "google_travel_explore": frozenset({"Destinations"}),
+_SINGLE_RESULT_HEADINGS = {
+    "Answer Box",
+    "Knowledge Graph",
+    "AI Overview",
+    "Copilot Answer",
+    "Place Results",
+    "Available Transcripts",
 }
 _COMPACT_MARKDOWN_DROPPED_COLUMNS_BY_ENGINE: Mapping[str, frozenset[str]] = {
     "google_images": frozenset({"Related Content Id"}),
@@ -234,16 +220,16 @@ class SearchRuntime:
     mode: SearchResultMode | str = SearchResultMode.COMPACT
     response_format: SearchResultFormat | str = SearchResultFormat.MARKDOWN
     result_limit: int | None = _DEFAULT_RESULT_LIMIT
+    engine_params: Mapping[str, Mapping[str, Any]] | None = None
     _builtin_clients: Any = field(init=False, default_factory=local, repr=False)
     _builtin_client_lock: Any = field(init=False, default_factory=RLock, repr=False)
 
     def __post_init__(self) -> None:
-        defaults = dict(self.default_params or {})
-        reserved = sorted(_RESERVED_DEFAULT_PARAMS.intersection(defaults))
-        if reserved:
-            names = ", ".join(reserved)
-            raise ValueError(f"default_params cannot set transport-controlled parameters: {names}.")
-        self.default_params = defaults
+        self.default_params = _copy_defaults(self.default_params or {}, "default_params")
+        self.engine_params = {
+            engine: _copy_defaults(params, f"engine_params[{engine!r}]")
+            for engine, params in (self.engine_params or {}).items()
+        }
         try:
             self.mode = SearchResultMode(self.mode)
         except ValueError as exc:
@@ -268,6 +254,8 @@ class SearchRuntime:
         validator: Callable[[dict[str, Any]], None] | None = None,
     ) -> str:
         params = dict(self.default_params or {})
+        if self.engine_params:
+            params.update(self.engine_params.get(engine, {}))
         for key, value in typed_params.items():
             if value is None:
                 params.pop(key, None)
@@ -361,6 +349,14 @@ class SearchRuntime:
             return client
 
 
+def _copy_defaults(params: Mapping[str, Any], label: str) -> dict[str, Any]:
+    reserved = sorted(_RESERVED_DEFAULT_PARAMS.intersection(params))
+    if reserved:
+        names = ", ".join(reserved)
+        raise ValueError(f"{label} cannot set transport-controlled parameters: {names}.")
+    return dict(params)
+
+
 def _sanitized_provider_error(exc: Exception, *, api_key: str | None) -> str:
     message = str(exc)
     response = getattr(exc, "response", None)
@@ -389,6 +385,13 @@ def _format_markdown_result(
         return result
 
     frontmatter, body = _split_markdown_frontmatter(result)
+    # AI answers can be free-form Markdown followed by a references section.
+    if engine in _AI_ENGINES:
+        return body.lstrip("\n")
+    if engine == "ebay":
+        # A literal newline in a shipping cell otherwise ends the table early,
+        # leaving subsequent listings outside the row limit.
+        body = re.sub(r"(?m)^(\|[^\n]*[^|\s])[ \t]*\n(?=[^|\n].*\|[ \t]*$)", r"\1 ", body)
     parser = mistune.create_markdown(renderer=None, plugins=["table"])
     tokens, state = parser.parse(body)
     if not isinstance(tokens, list):
@@ -427,8 +430,11 @@ def _transform_markdown_tokens(
     compact: bool,
     result_limit: int | None,
 ) -> tuple[list[dict[str, Any]], bool]:
-    wanted_headings = set(_COMPACT_MARKDOWN_HEADINGS_BY_ENGINE.get(engine, ()))
-    limited_headings = _LIMITED_MARKDOWN_HEADINGS_BY_ENGINE.get(engine, frozenset())
+    wanted_headings = {
+        "AI Overview" if key == "ai_overview" else key.replace("_", " ").title()
+        for key in _COMPACT_RESULT_KEYS_BY_ENGINE.get(engine, ())
+    }
+    limited_headings = wanted_headings - _SINGLE_RESULT_HEADINGS
     dropped_columns = _COMPACT_MARKDOWN_DROPPED_COLUMNS_BY_ENGINE.get(engine, frozenset())
     transformed: list[dict[str, Any]] = []
     current_heading: str | None = None
@@ -523,7 +529,11 @@ def _compact_result(
     engine: str,
 ) -> dict[str, Any]:
     compact = {"error": result["error"]} if "error" in result else {}
-    included_result = False
+    if engine in _AI_ENGINES and not result.get("text_blocks"):
+        for field in ("markdown", "reconstructed_markdown"):
+            if result.get(field):
+                compact[field] = result[field]
+                break
     for key in _COMPACT_RESULT_KEYS_BY_ENGINE.get(engine, ()):
         if key not in result:
             continue
@@ -532,8 +542,7 @@ def _compact_result(
             compact[key] = [_compact_result_item(item, engine=engine) for item in value]
         else:
             compact[key] = value
-        included_result = True
-    if "error" in compact or included_result:
+    if compact:
         return compact
 
     search_information = result.get("search_information")
@@ -582,7 +591,7 @@ def _limit_result_lists(
         return limited
     for key in _COMPACT_RESULT_KEYS_BY_ENGINE.get(engine, ()):
         value = limited.get(key)
-        if isinstance(value, list):
+        if isinstance(value, list) and key != "available_transcripts":
             limited[key] = value[:result_limit]
     return limited
 

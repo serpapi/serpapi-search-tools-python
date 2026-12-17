@@ -118,12 +118,9 @@ def test_example_factory_configuration_respects_vertical_boundaries() -> None:
             if factory in FIXED_ENGINE_FACTORIES:
                 assert _keyword(call, "allowed_engines") is None
                 assert _keyword(call, "default_engine") is None
-            if factory == "web_search":
+            if factory not in FIXED_ENGINE_FACTORIES:
                 engines = _literal_strings(_keyword(call, "allowed_engines"))
-                assert engines <= {"google", "google_light", "bing", "yahoo", "duckduckgo"}
-            if factory == "shopping_search":
-                engines = _literal_strings(_keyword(call, "allowed_engines"))
-                assert engines <= {"google_shopping", "amazon", "walmart", "ebay"}
+                assert engines <= set(serpapi_search_tools._SUPPORTED_ENGINES_BY_TOOL[factory])
 
 
 def test_google_adk_example_prefers_gemini_key_for_google_api_key() -> None:

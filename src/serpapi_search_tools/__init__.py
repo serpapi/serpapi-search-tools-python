@@ -1,8 +1,19 @@
 """Intent-specific SerpApi tools for Python agent SDKs."""
 
+from serpapi_search_tools._detail_tools import (
+    PlaceDetailsEngine,
+    PlaceReviewsEngine,
+    ProductDetailsEngine,
+    place_details,
+    place_reviews,
+    product_details,
+)
 from serpapi_search_tools._extract_tools import web_crawl, web_fetch, web_map
 from serpapi_search_tools._query_tools import (
+    ImagesSearchEngine,
+    NewsSearchEngine,
     ShoppingSearchEngine,
+    VideosSearchEngine,
     WebSearchEngine,
     images_search,
     maps_search,
@@ -10,6 +21,16 @@ from serpapi_search_tools._query_tools import (
     shopping_search,
     videos_search,
     web_search,
+)
+from serpapi_search_tools._research_tools import (
+    AISearchEngine,
+    JobsSearchEngine,
+    ScholarSearchEngine,
+    ai_search,
+    forums_search,
+    jobs_search,
+    scholar_search,
+    youtube_transcript,
 )
 from serpapi_search_tools._shared import (
     SearchResultFormat,
@@ -24,32 +45,56 @@ from serpapi_search_tools._travel_tools import (
 )
 
 _SUPPORTED_ENGINES_BY_TOOL: dict[str, tuple[str, ...]] = {
+    "ai_search": tuple(engine.value for engine in AISearchEngine),
+    "forums_search": ("google_forums",),
+    "jobs_search": tuple(engine.value for engine in JobsSearchEngine),
+    "scholar_search": tuple(engine.value for engine in ScholarSearchEngine),
+    "youtube_transcript": ("youtube_video_transcript",),
+    "product_details": tuple(engine.value for engine in ProductDetailsEngine),
+    "place_details": tuple(engine.value for engine in PlaceDetailsEngine),
+    "place_reviews": tuple(engine.value for engine in PlaceReviewsEngine),
     "web_fetch": ("extract",),
     "web_map": ("extract",),
     "web_crawl": ("extract",),
     "web_search": tuple(engine.value for engine in WebSearchEngine),
-    "news_search": ("google_news",),
+    "news_search": tuple(engine.value for engine in NewsSearchEngine),
     "maps_search": ("google_maps",),
-    "images_search": ("google_images",),
+    "images_search": tuple(engine.value for engine in ImagesSearchEngine),
     "shopping_search": tuple(engine.value for engine in ShoppingSearchEngine),
-    "videos_search": ("youtube",),
+    "videos_search": tuple(engine.value for engine in VideosSearchEngine),
     "hotels_search": ("google_hotels",),
     "flights_search": ("google_flights",),
     "travel_explore_search": ("google_travel_explore",),
 }
 
 __all__ = [
+    "AISearchEngine",
+    "ImagesSearchEngine",
+    "JobsSearchEngine",
+    "NewsSearchEngine",
+    "PlaceDetailsEngine",
+    "PlaceReviewsEngine",
+    "ProductDetailsEngine",
+    "ScholarSearchEngine",
     "SearchResultFormat",
     "SearchResultMode",
     "SerpApiSearchError",
     "ShoppingSearchEngine",
     "TravelClass",
+    "VideosSearchEngine",
     "WebSearchEngine",
+    "ai_search",
     "flights_search",
+    "forums_search",
     "hotels_search",
     "images_search",
+    "jobs_search",
     "maps_search",
     "news_search",
+    "place_details",
+    "place_reviews",
+    "product_details",
+    "scholar_search",
     "shopping_search",
     "travel_explore_search",
     "videos_search",
@@ -57,4 +102,5 @@ __all__ = [
     "web_fetch",
     "web_map",
     "web_search",
+    "youtube_transcript",
 ]

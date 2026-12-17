@@ -60,6 +60,7 @@ async def main() -> None:
         tools=[
             news_search(
                 provider="microsoft-agent-framework",
+                allowed_engines=["google_news"],
                 default_params={"hl": "en", "gl": "us"},
                 result_limit=8,
             ),

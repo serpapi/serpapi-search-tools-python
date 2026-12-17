@@ -9,6 +9,8 @@ capability-specific constructors and a separate agent-SDK adapter layer.
 | --- | --- |
 | `src/serpapi_search_tools/_shared.py` | Tool definitions, client runtime, schema helpers, and shared validation |
 | `src/serpapi_search_tools/_query_tools.py` | Web, news, maps, images, shopping, and video tools |
+| `src/serpapi_search_tools/_research_tools.py` | Academic, jobs, forum, AI, and transcript tools |
+| `src/serpapi_search_tools/_detail_tools.py` | Product and place details and place reviews |
 | `src/serpapi_search_tools/_travel_tools.py` | Hotels, flights, and travel exploration |
 | `src/serpapi_search_tools/_providers.py` | Provider registry, aliases, extras, and detection |
 | `src/serpapi_search_tools/_adapters.py` | Lazy native SDK adapters |

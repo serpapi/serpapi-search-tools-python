@@ -84,6 +84,7 @@ async def main() -> None:
             ),
             news_search(
                 provider="google-adk",
+                allowed_engines=["google_news"],
                 default_params={"hl": "en", "gl": "us"},
                 result_limit=5,
                 include_examples=False,

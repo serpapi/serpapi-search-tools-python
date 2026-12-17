@@ -33,6 +33,59 @@ def _supported_sdk_example_pages() -> tuple[str, ...]:
 SUPPORTED_SDK_EXAMPLE_PAGES = _supported_sdk_example_pages()
 
 TOOL_DOCS = {
+    "ai_search": (
+        "ai_search.qmd",
+        {
+            "https://serpapi.com/google-ai-mode-api",
+            "https://serpapi.com/brave-ai-mode-api",
+            "https://serpapi.com/bing-copilot-api",
+            "https://serpapi.com/duck-ai-api",
+            "https://serpapi.com/google-gemini-api",
+        },
+    ),
+    "forums_search": ("forums_search.qmd", {"https://serpapi.com/google-forums-api"}),
+    "jobs_search": (
+        "jobs_search.qmd",
+        {
+            "https://serpapi.com/google-jobs-api",
+            "https://serpapi.com/indeed-jobs-api",
+            "https://serpapi.com/glassdoor-jobs-api",
+            "https://serpapi.com/upwork-jobs-api",
+        },
+    ),
+    "scholar_search": (
+        "scholar_search.qmd",
+        {"https://serpapi.com/google-scholar-api", "https://serpapi.com/search-index-api"},
+    ),
+    "youtube_transcript": (
+        "youtube_transcript.qmd",
+        {"https://serpapi.com/youtube-video-transcript"},
+    ),
+    "product_details": (
+        "product_details.qmd",
+        {
+            "https://serpapi.com/google-product-api",
+            "https://serpapi.com/amazon-product-api",
+            "https://serpapi.com/walmart-product-api",
+            "https://serpapi.com/ebay-product-api",
+        },
+    ),
+    "place_details": (
+        "place_details.qmd",
+        {
+            "https://serpapi.com/google-maps-api",
+            "https://serpapi.com/yelp-place",
+            "https://serpapi.com/tripadvisor-place-api",
+        },
+    ),
+    "place_reviews": (
+        "place_reviews.qmd",
+        {
+            "https://serpapi.com/google-maps-reviews-api",
+            "https://serpapi.com/yelp-reviews-api",
+            "https://serpapi.com/tripadvisor-reviews-api",
+        },
+    ),
     "web_map": ("web_map.qmd", {"https://serpapi.com/extract-api"}),
     "web_crawl": ("web_crawl.qmd", {"https://serpapi.com/extract-api"}),
     "web_fetch": ("web_fetch.qmd", {"https://serpapi.com/extract-api"}),

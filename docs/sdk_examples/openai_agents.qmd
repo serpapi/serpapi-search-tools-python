@@ -64,6 +64,7 @@ one matters.”
 
 ```python
 current_news = news_search(
+    allowed_engines=["google_news"],
     default_params={"hl": "en", "gl": "us"},
     result_limit=3,
 )
