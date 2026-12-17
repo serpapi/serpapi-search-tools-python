@@ -5,7 +5,8 @@ description: Add live SerpApi search to a Pydantic AI agent.
 
 # Pydantic AI
 
-Pydantic AI accepts the returned search function directly in its `tools` list.
+Use individual SerpApi `Tool` objects in an agent's `tools` list, or register a
+group of searches as one Pydantic AI capability.
 
 ## Install
 
@@ -53,6 +54,28 @@ print(result.output)
 
 Ask: “Search Google Images for minimal desk setups and summarize three visual
 themes.”
+
+## Register a search capability
+
+`SerpApiSearch()` gives an agent `web_search` only. To change the selection,
+pass the constructor names you want. For example, a newsletter agent can use
+news search to discover stories and web search to check their sources:
+
+```python
+from pydantic_ai import Agent
+from serpapi_search_tools.pydantic_ai import SerpApiSearch
+
+agent = Agent(
+    "openai:gpt-5.4-mini",
+    capabilities=[SerpApiSearch(tools=("news_search", "web_search"))],
+)
+print(agent.run_sync("Find two recent Python packaging stories and cite their sources.").output)
+```
+
+The capability uses `SERPAPI_API_KEY` from the environment. It always creates
+native Pydantic AI tools, even if another supported SDK is installed. Use
+individual constructors instead when you need per-tool filters, a custom client,
+or a different result format. Don't register the same tool both ways.
 
 ## Customize the search
 

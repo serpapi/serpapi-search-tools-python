@@ -5,8 +5,10 @@ description: Give a smolagents ToolCallingAgent live SerpApi search.
 
 # smolagents
 
-Call a search constructor and add the resulting `Tool` to a smolagents
-`ToolCallingAgent`.
+The PyPI package creates native `smolagents.Tool` objects for use in a
+`ToolCallingAgent`. There is no Hugging Face Hub download or token required
+for the SerpApi tool. These runtime-generated tools are not standalone tool
+sources for smolagents' `push_to_hub()` exporter.
 
 ## Install
 
