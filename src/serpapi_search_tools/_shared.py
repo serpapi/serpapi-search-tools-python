@@ -237,7 +237,8 @@ class _OwnedAsyncClient(AsyncSearchClient, AsyncExtractClient, Protocol):
 _T = TypeVar("_T")
 
 
-async def _shield_until_done(operation: asyncio.Future[_T]) -> _T:
+async def _shield_until_done(operation: asyncio.Future[_T]) -> None:
+    """Wait through caller cancellation; the caller inspects the operation's outcome."""
     # wait() leaves its input running on cancellation. Unlike shield() on Python
     # 3.14, it also lets us handle late failures before the event loop logs them.
     try:
@@ -250,21 +251,42 @@ async def _shield_until_done(operation: asyncio.Future[_T]) -> _T:
             while not operation.done():
                 with suppress(asyncio.CancelledError):
                     await asyncio.wait((operation,))
-        if not operation.cancelled():
-            operation.exception()
         raise
-    return operation.result()
 
 
 async def _close_async_client(client: _OwnedAsyncClient) -> None:
-    async def close() -> None:
+    def warn() -> None:
+        # Transport errors can contain the key.
+        logging.getLogger(__name__).warning("Failed to close the SerpApi async client.")
+
+    async def close(*, retry: bool = False) -> None:
+        if retry:
+            # Let the SDK's done callback run even with an eager task factory.
+            await asyncio.sleep(0)
         try:
             await client.aclose()
         except Exception:
-            # Preserve the request outcome or cancellation. Transport errors can contain the key.
-            logging.getLogger(__name__).warning("Failed to close the SerpApi async client.")
+            warn()
 
-    await _shield_until_done(asyncio.create_task(close()))
+    # asyncio.run can cancel both tasks at shutdown. The first retry can still
+    # join the SDK's cancelled close task before its done callback clears it.
+    caller_cancelled = None
+    for attempt in range(3):
+        closing = asyncio.create_task(close(retry=attempt > 0))
+        try:
+            await _shield_until_done(closing)
+        except asyncio.CancelledError as exc:
+            if caller_cancelled is None:
+                caller_cancelled = exc
+        if not closing.cancelled():
+            if caller_cancelled is None:
+                return closing.result()
+            closing.exception()
+            break
+    else:
+        warn()
+    if caller_cancelled is not None:
+        raise caller_cancelled
 
 
 @dataclass(frozen=True)
@@ -486,7 +508,7 @@ class SearchRuntime:
             None, copy_context().run, self._new_async_client, api_key
         )
         try:
-            return await _shield_until_done(opening)
+            await _shield_until_done(opening)
         except asyncio.CancelledError as cancelled:
             if (error := opening.exception()) is not None:
                 raise cancelled from error
@@ -494,6 +516,7 @@ class SearchRuntime:
             if client is not None:
                 await _close_async_client(client)
             raise
+        return opening.result()
 
     def _new_async_client(self, api_key: str) -> _OwnedAsyncClient | None:
         factory = getattr(_serpapi_sdk(), "AsyncClient", None)

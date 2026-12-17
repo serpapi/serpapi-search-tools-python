@@ -285,8 +285,20 @@ On Python 3.11 and later, the built-in async path opens and closes a
 `serpapi.AsyncClient` per invocation. If you cancel a call, the tool waits for
 client cleanup to finish before propagating cancellation. If cleanup fails, the tool
 logs a warning without the exception details and preserves the result, request
-error, or cancellation. To reuse connections across calls, pass your own
-client and close it after all calls finish:
+error, or cancellation.
+
+Await outstanding tool tasks before leaving `asyncio.run()`, even after
+cancelling them. Shutdown can cancel the SDK's cleanup tasks directly. If
+`aclose()` is cancelled, the tool retries cleanup at most twice. It never
+repeats the search or extraction. Cancelling cleanup alone does not cancel
+the tool call.
+
+The retry limit bounds the number of attempts, not their duration. A stalled
+`aclose()` can delay shutdown indefinitely. A retry cannot finish closing a
+connection that the SDK has already removed from its pool.
+
+To reuse connections across calls, pass your own client and close it after
+all calls finish:
 
 ```python
 import asyncio

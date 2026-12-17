@@ -141,9 +141,9 @@ def test_concurrent_calls_reuse_borrowed_client_without_closing_it():
 
 @pytest.mark.skipif(sys.version_info < (3, 11), reason="native async SDK requires Python 3.11")
 @pytest.mark.parametrize("outcome", ["success", "error", "cancel"])
-@pytest.mark.parametrize("close_error", [False, True])
-def test_native_cleanup_preserves_outcome_and_never_retries(
-    monkeypatch, caplog, outcome, close_error
+@pytest.mark.parametrize("cleanup", ["success", "error", "interrupted", "exhausted"])
+def test_native_cleanup_preserves_outcome_and_never_retries_request(
+    monkeypatch, caplog, outcome, cleanup
 ):
     events = []
 
@@ -152,9 +152,11 @@ def test_native_cleanup_preserves_outcome_and_never_retries(
             self.key = api_key
 
         async def aclose(self):
-            events.append("closed")
-            if close_error:
+            events.append("close")
+            if cleanup == "error":
                 raise RuntimeError(f"pool failure for {self.key}")
+            if cleanup == "exhausted" or (cleanup == "interrupted" and events.count("close") == 1):
+                raise asyncio.CancelledError(f"pool failure for {self.key}")
 
         async def search(self, params):
             events.append("request")
@@ -176,26 +178,26 @@ def test_native_cleanup_preserves_outcome_and_never_retries(
         if outcome == "success":
             assert await task == "Coffee"
         elif outcome == "cancel":
-            task.cancel()
-            with pytest.raises(asyncio.CancelledError):
+            task.cancel("request cancelled")
+            with pytest.raises(asyncio.CancelledError, match="request cancelled"):
                 await task
         else:
             with pytest.raises(tools.SerpApiSearchError, match=r"timeout for \[REDACTED\]"):
                 await task
 
     asyncio.run(run())
-    assert events == ["request", "closed"]
-    if close_error:
-        assert "close" in caplog.text
-        assert "pool failure" not in caplog.text
-        assert "test-secret" not in caplog.text
+    attempts = {"interrupted": 2, "exhausted": 3}.get(cleanup, 1)
+    assert events == ["request"] + ["close"] * attempts
+    warning = "Failed to close the SerpApi async client."
+    assert caplog.messages == ([warning] if cleanup in {"error", "exhausted"} else [])
+    assert "test-secret" not in caplog.text
 
 
 @pytest.mark.skipif(sys.version_info < (3, 11), reason="native async SDK requires Python 3.11")
-@pytest.mark.parametrize("cancel_request", [False, True])
+@pytest.mark.parametrize("cancel_at", ["request", "cleanup", "retry"])
 @pytest.mark.parametrize("close_error", [None, RuntimeError, BaseException])
 def test_cancellation_waits_for_suspended_client_cleanup(
-    monkeypatch, caplog, cancel_request, close_error
+    monkeypatch, caplog, cancel_at, close_error
 ):
     started = asyncio.Event()
     closing = asyncio.Event()
@@ -205,15 +207,19 @@ def test_cancellation_waits_for_suspended_client_cleanup(
 
     class Client:
         def __init__(self, **kwargs):
-            pass
+            self.interrupt_close = cancel_at == "retry"
 
         async def search(self, params):
             started.set()
-            if cancel_request:
+            if cancel_at == "request":
                 await asyncio.Event().wait()
             return "Coffee"
 
         async def aclose(self):
+            if self.interrupt_close:
+                self.interrupt_close = False
+                asyncio.current_task().cancel("private cleanup failure")
+                await asyncio.sleep(0)
             closing.set()
             await release.wait()
             closed.set()
@@ -228,17 +234,17 @@ def test_cancellation_waits_for_suspended_client_cleanup(
         loop.set_exception_handler(lambda _, context: loop_errors.append(context["message"]))
         task = asyncio.create_task(tool("tea"))
         try:
-            if cancel_request:
+            if cancel_at == "request":
                 await asyncio.wait_for(started.wait(), timeout=3)
-                task.cancel()
+                task.cancel("caller cancelled")
             await asyncio.wait_for(closing.wait(), timeout=3)
             for _ in range(2):
-                task.cancel()
+                task.cancel("caller cancelled")
                 await asyncio.sleep(0)
                 assert not task.done()
         finally:
             release.set()
-        with pytest.raises(asyncio.CancelledError):
+        with pytest.raises(asyncio.CancelledError, match="caller cancelled"):
             await task
         assert closed.is_set()
 
@@ -249,6 +255,84 @@ def test_cancellation_waits_for_suspended_client_cleanup(
         assert "private cleanup failure" not in caplog.text
     if close_error is RuntimeError:
         assert caplog.messages == ["Failed to close the SerpApi async client."]
+
+
+def _shutdown_during_cleanup(monkeypatch, closing):
+    requests = []
+
+    async def search(self, params):
+        requests.append(params["q"])
+        return "Coffee"
+
+    monkeypatch.setattr(serpapi.AsyncClient, "search", search)
+    tool = tools.web_search(provider="async-function", api_key="fixture")
+
+    async def run():
+        task = asyncio.create_task(tool("tea"))
+        await asyncio.wait_for(closing.wait(), timeout=3)
+        # Returning now makes asyncio.run cancel the tool and the SDK's own close tasks.
+        return task
+
+    task = asyncio.run(run())
+    assert task.cancelled()
+    assert requests == ["tea"]
+
+
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="native async SDK requires Python 3.11")
+@pytest.mark.parametrize("retry_error", [None, RuntimeError])
+def test_shutdown_retries_interrupted_client_cleanup(monkeypatch, caplog, retry_error):
+    import httpx2
+
+    closing = asyncio.Event()
+    events = []
+    real_close = httpx2.AsyncClient.aclose
+
+    async def close(self):
+        events.append("close")
+        if not closing.is_set():
+            closing.set()
+            await asyncio.Event().wait()
+        if retry_error:
+            raise retry_error("private cleanup failure")
+        await real_close(self)
+        events.append("closed")
+
+    monkeypatch.setattr(httpx2.AsyncClient, "aclose", close)
+    _shutdown_during_cleanup(monkeypatch, closing)
+    assert events == ["close", "close"] + ([] if retry_error else ["closed"])
+    assert "private cleanup failure" not in caplog.text
+    if retry_error is RuntimeError:
+        assert caplog.messages == ["Failed to close the SerpApi async client."]
+
+
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="native async SDK requires Python 3.11")
+@pytest.mark.parametrize("final_error", [None, asyncio.CancelledError, BaseException])
+def test_shutdown_bounds_retries_when_sdk_rejoins_cancelled_close(monkeypatch, caplog, final_error):
+    closing = asyncio.Event()
+    reset = asyncio.Event()
+    attempts = []
+
+    async def close(self):
+        attempts.append("close")
+        if len(attempts) == 1:
+            if sys.version_info >= (3, 12):
+                asyncio.get_running_loop().set_task_factory(asyncio.eager_task_factory)
+            closing.set()
+            await asyncio.Event().wait()
+        if len(attempts) == 2:
+            # The SDK clears the cancelled task in a done callback, not inline.
+            asyncio.get_running_loop().call_soon(reset.set)
+        if not reset.is_set():
+            raise asyncio.CancelledError("private cleanup failure")
+        if len(attempts) == 3 and final_error:
+            raise final_error("private cleanup failure")
+        attempts.append("closed")
+
+    monkeypatch.setattr(serpapi.AsyncClient, "aclose", close)
+    _shutdown_during_cleanup(monkeypatch, closing)
+    assert attempts == ["close"] * 3 + ([] if final_error else ["closed"])
+    warning = "Failed to close the SerpApi async client."
+    assert caplog.messages == ([warning] if final_error is asyncio.CancelledError else [])
 
 
 @pytest.mark.skipif(sys.version_info < (3, 11), reason="native async SDK requires Python 3.11")
