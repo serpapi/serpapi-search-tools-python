@@ -7,6 +7,7 @@ from typing import Literal, TypeAlias
 ProviderName: TypeAlias = Literal[
     "auto",
     "function",
+    "async-function",
     "langchain",
     "langgraph",
     "crewai",
@@ -78,6 +79,7 @@ PROVIDER_SPECS: tuple[ProviderSpec, ...] = (
     ProviderSpec("smolagents", ("smol-agents",), "smolagents", "smolagents"),
     ProviderSpec("google-adk", ("google_adk", "adk"), "google-adk", "google-adk"),
     ProviderSpec("function", ("plain", "callable"), None, None),
+    ProviderSpec("async-function", (), None, None),
 )
 
 PROVIDER_ALIASES: dict[str, str] = {"auto": "auto"}

@@ -82,6 +82,24 @@ tool = web_search(provider="openai-agents")
 Use the same explicit provider for every tool in one agent.
 LangGraph and LangChain count as one adapter family.
 
+## Sync and async execution
+
+Tool registration and the model's input schema stay the same. The framework
+determines which callback runs.
+
+| SDK | Callback supplied by SerpApi Search Tools |
+| --- | --- |
+| LangChain, LangGraph, LlamaIndex, Haystack with `async_function` support | Both. For example, LangChain's `invoke()` uses the sync client and `ainvoke()` uses the async client. |
+| OpenAI Agents SDK, Claude Agent SDK, AutoGen, Google ADK, Microsoft Agent Framework, Pydantic AI, Semantic Kernel | Async. The framework awaits the callback. |
+| Agno, CrewAI, smolagents, older Haystack without `async_function` | Sync, including when the framework runs the tool in a worker thread. |
+
+**Upgrading to 1.2:** If you bypass the framework, await the Semantic Kernel
+function, Microsoft Agent Framework tool, Pydantic AI `tool.function(...)`,
+or Google ADK `tool.func(...)` when calling it directly. For a plain sync
+callable, use `provider="function"`. For a coroutine function, use
+`provider="async-function"`. See [Async calls](configuration.html#async-calls)
+for connection reuse and Python version support.
+
 ## Install only what your agent uses
 
 Each extra installs the packages needed to create tools for that SDK. Continue

@@ -21,10 +21,15 @@ def test_extract_native_sync_and_async_invocation(provider, factory, operation):
             calls.append(dict(params))
             return "# Page\n\n[Next](https://example.com/next)\n"
 
-    tool = factory(provider=provider, client=Client())
+    class AsyncClient:
+        async def extract(self, params):
+            calls.append(dict(params))
+            return "# Async page\n"
+
+    tool = factory(provider=provider, client=Client(), async_client=AsyncClient())
     expected = "# Page\n\n[Next](https://example.com/next)\n"
     assert tool.invoke({"url": "https://example.com"}) == expected
-    assert asyncio.run(tool.ainvoke({"url": "https://example.com"})) == expected
+    assert asyncio.run(tool.ainvoke({"url": "https://example.com"})) == "# Async page\n"
     assert [call["mode"] for call in calls] == [operation, operation]
     assert all(call["output"] == "md" and "json_restrictor" not in call for call in calls)
     assert tool.args_schema.model_json_schema()["required"] == ["url"]
@@ -55,6 +60,6 @@ def test_web_fetch_pydantic_ai_invocation_and_error_retry():
             return "# Page\n\nContent.\n"
 
     tool = web_fetch(provider="pydantic-ai", client=Client())
-    assert tool.function("https://example.com") == "# Page\n\nContent.\n"
+    assert asyncio.run(tool.function("https://example.com")) == "# Page\n\nContent.\n"
     with pytest.raises(ModelRetry, match="SerpApi extraction failed"):
-        tool.function("https://example.com/error")
+        asyncio.run(tool.function("https://example.com/error"))

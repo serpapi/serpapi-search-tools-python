@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import sys
 from importlib import metadata
 from typing import Any
 
@@ -51,7 +53,7 @@ def _fake_request(
     params: dict[str, Any],
     **kwargs: Any,
 ) -> _Response:
-    assert client.__class__ is serpapi.Client
+    assert client.__class__ in (serpapi.Client, serpapi.AsyncClient)
     assert method == "GET"
     assert path == "/search"
     assert params in (
@@ -134,6 +136,20 @@ def main() -> None:
     assert extract(url="https://example.com") == "# Page\n\nPage content.\n"
 
     markdown = tool(query="coffee")
+
+    async_calls = []
+
+    async def fake_async_request(client, *args, **kwargs):
+        async_calls.append(client)
+        return _fake_request(client, *args, **kwargs)
+
+    serpapi.AsyncClient.request = fake_async_request
+    search_async = web_search(provider="async-function", api_key="not-a-real-key")
+    extract_async = web_fetch(provider="async-function", api_key="not-a-real-key")
+    assert asyncio.run(search_async(query="coffee")) == markdown
+    assert asyncio.run(extract_async("https://example.com")) == "# Page\n\nPage content.\n"
+    assert len(async_calls) == (2 if sys.version_info >= (3, 11) else 0)
+    assert all(client.session.is_closed for client in async_calls)
 
     assert markdown.startswith("## Organic Results")
     assert "| 1 | Coffee | https://example.com/coffee |" in markdown

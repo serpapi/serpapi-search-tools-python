@@ -261,6 +261,7 @@ def test_live_one_way_flight_uses_type_two() -> None:
     outbound, _ = _future_dates()
     encoded = flights_search(
         provider="function",
+        default_params={"currency": "USD", "hl": "en"},
         mode=SearchResultMode.FULL,
         response_format=SearchResultFormat.JSON,
     )(

@@ -44,10 +44,11 @@ class CoordinatedClient:
 
 class StructuredTool:
     @classmethod
-    def from_function(cls, *, func, name: str, description: str, args_schema):
+    def from_function(cls, *, func, coroutine=None, name: str, description: str, args_schema):
         return {
             "kind": "langchain",
             "func": func,
+            "async_func": coroutine,
             "name": name,
             "description": description,
             "args_schema": args_schema,
@@ -56,14 +57,37 @@ class StructuredTool:
 
 class LlamaIndexFunctionTool:
     @classmethod
-    def from_defaults(cls, *, fn, name: str, description: str, fn_schema):
+    def from_defaults(cls, *, fn, async_fn=None, name: str, description: str, fn_schema):
         return {
             "kind": "llamaindex",
             "func": fn,
+            "async_func": async_fn,
             "name": name,
             "description": description,
             "fn_schema": fn_schema,
         }
+
+
+@pytest.mark.parametrize("provider", ["langchain", "langgraph", "llamaindex"])
+def test_dual_adapters_dispatch_to_the_matching_client(monkeypatch, provider):
+    langchain = ModuleType("langchain_core.tools")
+    langchain.StructuredTool = StructuredTool
+    monkeypatch.setitem(sys.modules, langchain.__name__, langchain)
+    llama = ModuleType("llama_index.core.tools")
+    llama.FunctionTool = LlamaIndexFunctionTool
+    monkeypatch.setitem(sys.modules, llama.__name__, llama)
+
+    class Client:
+        async def search(self, params):
+            return "async " + params["q"]
+
+    tool = web_search(provider=provider, client=FakeClient(), async_client=Client())
+    assert tool["func"]("tea") == MARKDOWN_RESULT
+    assert asyncio.run(tool["async_func"]("tea")) == "async tea"
+    assert inspect.signature(tool["func"]) == inspect.signature(tool["async_func"])
+    only_async = web_search(provider=provider, async_client=Client())
+    with pytest.raises(ValueError, match="async_client"):
+        only_async["func"]("tea")
 
 
 def test_langchain_adapter_preserves_structured_hotel_signature(
@@ -243,6 +267,35 @@ def test_openai_agents_adapter_returns_bounded_argument_errors(
     assert len(result["details"]) <= 500
 
 
+@pytest.mark.parametrize("provider", ["openai-agents", "claude-agent-sdk"])
+def test_agent_callbacks_await_native_client_on_callers_loop(monkeypatch, provider):
+    from types import SimpleNamespace
+
+    module = SimpleNamespace(
+        FunctionTool=SimpleNamespace,
+        ToolAnnotations=SimpleNamespace,
+        tool=lambda *args, **kwargs: lambda callback: callback,
+    )
+    monkeypatch.setitem(sys.modules, "agents", module)
+    monkeypatch.setitem(sys.modules, "claude_agent_sdk", module)
+
+    async def run():
+        loop = asyncio.get_running_loop()
+
+        class Client:
+            async def search(self, params):
+                assert asyncio.get_running_loop() is loop
+                await asyncio.sleep(0)
+                return params["q"]
+
+        tool = web_search(provider=provider, async_client=Client())
+        if provider == "openai-agents":
+            return await tool.on_invoke_tool(None, '{"query":"coffee"}')
+        return (await tool({"query": "coffee"}))["content"][0]["text"]
+
+    assert asyncio.run(run()) == "coffee"
+
+
 def test_openai_agents_adapter_does_not_block_the_event_loop(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -388,6 +441,7 @@ def test_autogen_adapter_accepts_maps_function(monkeypatch: pytest.MonkeyPatch) 
 
     assert tool.name == "maps_search"
     assert "location" in inspect.signature(tool.func).parameters
+    assert inspect.iscoroutinefunction(tool.func)
 
 
 def test_microsoft_agent_framework_adapter_uses_exact_schema(
@@ -406,6 +460,7 @@ def test_microsoft_agent_framework_adapter_uses_exact_schema(
     tool = flights_search(provider="microsoft-agent-framework", client=FakeClient())
 
     assert tool.name == "flights_search"
+    assert inspect.iscoroutinefunction(tool.func)
     assert tool.input_model["required"] == [
         "departure_id",
         "arrival_id",
@@ -430,6 +485,18 @@ def test_haystack_adapter_accepts_web_function(monkeypatch: pytest.MonkeyPatch) 
 
     assert tool.name == "web_search"
     assert tool.parameters["properties"]["engine"]["default"] == "google_light"
+    assert not hasattr(tool, "async_function")
+    with pytest.raises(ValueError, match="async_client"):
+        web_search(provider="haystack", async_client=object())
+
+    class DualTool:
+        def __init__(self, *, function, async_function=None, **kwargs):
+            self.function = function
+            self.async_function = async_function
+
+    module.Tool = DualTool
+    dual = web_search(provider="haystack", client=FakeClient())
+    assert asyncio.run(dual.async_function("tea")) == dual.function("tea")
 
 
 def test_semantic_kernel_decorates_original_structured_signature(
@@ -451,6 +518,7 @@ def test_semantic_kernel_decorates_original_structured_signature(
     tool = flights_search(provider="semantic-kernel", client=FakeClient())
 
     assert tool.semantic_kernel_name == "flights_search"
+    assert inspect.iscoroutinefunction(tool)
     assert list(inspect.signature(tool).parameters)[:3] == [
         "departure_id",
         "arrival_id",
@@ -522,6 +590,7 @@ def test_google_adk_adapter_preserves_maps_metadata(monkeypatch: pytest.MonkeyPa
     tool = maps_search(provider="google-adk", client=FakeClient())
 
     assert tool.func.__name__ == "maps_search"
+    assert inspect.iscoroutinefunction(tool.func)
     assert "location" in inspect.signature(tool.func).parameters
 
 
@@ -572,13 +641,15 @@ def test_pydantic_ai_adapter_retries_model_correctable_tool_errors(
     tool = hotels_search(provider="pydantic-ai", client=FakeClient())
 
     with pytest.raises(ModelRetry, match="one age per child"):
-        tool.function(
-            query="Paris",
-            check_in_date="2026-08-23",
-            check_out_date="2026-08-29",
-            adults=1,
-            children=0,
-            children_ages=[1],
+        asyncio.run(
+            tool.function(
+                query="Paris",
+                check_in_date="2026-08-23",
+                check_out_date="2026-08-29",
+                adults=1,
+                children=0,
+                children_ages=[1],
+            )
         )
 
 
@@ -606,7 +677,7 @@ def test_pydantic_ai_adapter_retries_search_failures(
     tool = web_search(provider="pydantic-ai", client=FailingClient())
 
     with pytest.raises(ModelRetry, match="Custom search client request failed"):
-        tool.function(query="coffee")
+        asyncio.run(tool.function(query="coffee"))
 
 
 def test_missing_optional_dependency_has_actionable_error(
