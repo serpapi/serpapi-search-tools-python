@@ -14,8 +14,9 @@ group of searches as one Pydantic AI capability.
 pip install "serpapi-search-tools[pydantic-ai]"
 ```
 
-If Pydantic AI is already installed in your project, use
-`pip install serpapi-search-tools` instead.
+If your project already has a supported Pydantic AI version (`>=1.107.6,<3`),
+you can use `pip install serpapi-search-tools` instead. Otherwise, use the extra
+above to install a compatible version.
 
 ```bash
 export SERPAPI_API_KEY="your-serpapi-key"
@@ -76,6 +77,12 @@ The capability uses `SERPAPI_API_KEY` from the environment. It always creates
 native Pydantic AI tools, even if another supported SDK is installed. Use
 individual constructors instead when you need per-tool filters, a custom client,
 or a different result format. Don't register the same tool both ways.
+
+The default `id`, `"serpapi_search"`, works for one group. To keep groups
+independent on the same agent, give each a distinct `id` and use non-overlapping
+tool names. With Temporal, keep those IDs stable across deployments. If you use
+Pydantic AI's `TemporalDurability` with instrumentation, use Pydantic AI 2.15
+or later; 2.14.x rejects registered toolsets when instrumentation is enabled.
 
 ## Customize the search
 

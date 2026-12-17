@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Any
 
 import serpapi_search_tools as search
@@ -40,5 +41,12 @@ class SerpApiSearch(AbstractCapability[Any]):
             raise ValueError("tools must not contain duplicate names.")
 
     def get_toolset(self) -> FunctionToolset[Any]:
-        """Build the same native tools as the individual SerpApi constructors."""
-        return FunctionToolset([_FACTORIES[name](provider="pydantic-ai") for name in self.tools])
+        """Return the same toolset that durable workflows registered for this capability."""
+        return self._toolset
+
+    @cached_property
+    def _toolset(self) -> FunctionToolset[Any]:
+        return FunctionToolset(
+            [_FACTORIES[name](provider="pydantic-ai") for name in self.tools],
+            id=self.id,
+        )
