@@ -192,6 +192,97 @@ def test_native_cleanup_preserves_outcome_and_never_retries(
 
 
 @pytest.mark.skipif(sys.version_info < (3, 11), reason="native async SDK requires Python 3.11")
+@pytest.mark.parametrize("cancel_request", [False, True])
+@pytest.mark.parametrize("close_error", [None, RuntimeError, BaseException])
+def test_cancellation_waits_for_suspended_client_cleanup(
+    monkeypatch, caplog, cancel_request, close_error
+):
+    started = asyncio.Event()
+    closing = asyncio.Event()
+    release = asyncio.Event()
+    closed = asyncio.Event()
+    loop_errors = []
+
+    class Client:
+        def __init__(self, **kwargs):
+            pass
+
+        async def search(self, params):
+            started.set()
+            if cancel_request:
+                await asyncio.Event().wait()
+            return "Coffee"
+
+        async def aclose(self):
+            closing.set()
+            await release.wait()
+            closed.set()
+            if close_error:
+                raise close_error("private cleanup failure")
+
+    monkeypatch.setattr(serpapi, "AsyncClient", Client)
+    tool = tools.web_search(provider="async-function", api_key="fixture")
+
+    async def run():
+        loop = asyncio.get_running_loop()
+        loop.set_exception_handler(lambda _, context: loop_errors.append(context["message"]))
+        task = asyncio.create_task(tool("tea"))
+        try:
+            if cancel_request:
+                await asyncio.wait_for(started.wait(), timeout=3)
+                task.cancel()
+            await asyncio.wait_for(closing.wait(), timeout=3)
+            for _ in range(2):
+                task.cancel()
+                await asyncio.sleep(0)
+                assert not task.done()
+        finally:
+            release.set()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+        assert closed.is_set()
+
+    asyncio.run(run())
+    if close_error:
+        gc.collect()
+        assert not loop_errors
+        assert "private cleanup failure" not in caplog.text
+    if close_error is RuntimeError:
+        assert caplog.messages == ["Failed to close the SerpApi async client."]
+
+
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="native async SDK requires Python 3.11")
+def test_anyio_scope_does_not_repeatedly_cancel_cleanup_wait(monkeypatch):
+    import anyio
+
+    async def run():
+        caller = asyncio.current_task()
+        cancellations = []
+
+        class Client:
+            def __init__(self, **kwargs):
+                pass
+
+            async def search(self, params):
+                return "Coffee"
+
+            async def aclose(self):
+                scope.cancel()
+                for _ in range(5):
+                    await asyncio.sleep(0)
+                    cancellations.append(caller.cancelling())
+
+        monkeypatch.setattr(serpapi, "AsyncClient", Client)
+        tool = tools.web_search(provider="async-function", api_key="fixture")
+        with anyio.CancelScope() as scope:
+            await tool("tea")
+        assert scope.cancelled_caught
+        assert len(set(cancellations)) == 1
+
+    asyncio.run(run())
+
+
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="native async SDK requires Python 3.11")
 def test_async_sdk_redacts_http_error_body(monkeypatch):
     import httpx2
 

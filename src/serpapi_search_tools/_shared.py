@@ -7,7 +7,7 @@ import logging
 import os
 import sys
 from collections.abc import Awaitable, Callable, Iterable, Mapping
-from contextlib import suppress
+from contextlib import nullcontext, suppress
 from contextvars import copy_context
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -15,7 +15,7 @@ from datetime import date
 from enum import Enum
 from threading import RLock, local
 from types import ModuleType
-from typing import Any, Protocol, TypeAlias, cast, get_type_hints
+from typing import Any, Protocol, TypeAlias, TypeVar, cast, get_type_hints
 
 import mistune
 from mistune.renderers.markdown import MarkdownRenderer
@@ -234,12 +234,37 @@ class _OwnedAsyncClient(AsyncSearchClient, AsyncExtractClient, Protocol):
     async def aclose(self) -> None: ...
 
 
-async def _close_async_client(client: _OwnedAsyncClient) -> None:
+_T = TypeVar("_T")
+
+
+async def _shield_until_done(operation: asyncio.Future[_T]) -> _T:
+    # wait() leaves its input running on cancellation. Unlike shield() on Python
+    # 3.14, it also lets us handle late failures before the event loop logs them.
     try:
-        await client.aclose()
-    except Exception:
-        # Preserve the request outcome or cancellation. Transport errors can contain the key.
-        logging.getLogger(__name__).warning("Failed to close the SerpApi async client.")
+        await asyncio.wait((operation,))
+    except asyncio.CancelledError:
+        # AnyIO scopes repeat cancellation at every await. Shield the wait too,
+        # without importing AnyIO in applications that don't use it.
+        cancel_scope = getattr(sys.modules.get("anyio"), "CancelScope", None)
+        with cancel_scope(shield=True) if cancel_scope is not None else nullcontext():
+            while not operation.done():
+                with suppress(asyncio.CancelledError):
+                    await asyncio.wait((operation,))
+        if not operation.cancelled():
+            operation.exception()
+        raise
+    return operation.result()
+
+
+async def _close_async_client(client: _OwnedAsyncClient) -> None:
+    async def close() -> None:
+        try:
+            await client.aclose()
+        except Exception:
+            # Preserve the request outcome or cancellation. Transport errors can contain the key.
+            logging.getLogger(__name__).warning("Failed to close the SerpApi async client.")
+
+    await _shield_until_done(asyncio.create_task(close()))
 
 
 @dataclass(frozen=True)
@@ -461,12 +486,8 @@ class SearchRuntime:
             None, copy_context().run, self._new_async_client, api_key
         )
         try:
-            return await asyncio.shield(opening)
+            return await _shield_until_done(opening)
         except asyncio.CancelledError as cancelled:
-            # Cancelling the caller again must not discard the worker's result.
-            while not opening.done():
-                with suppress(asyncio.CancelledError):
-                    await asyncio.wait((opening,))
             if (error := opening.exception()) is not None:
                 raise cancelled from error
             client = opening.result()

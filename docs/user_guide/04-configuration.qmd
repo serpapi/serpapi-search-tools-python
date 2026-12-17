@@ -282,7 +282,8 @@ function. Select `provider="async-function"` for a plain Python coroutine
 function. Await the call, not the constructor.
 
 On Python 3.11 and later, the built-in async path opens and closes a
-`serpapi.AsyncClient` per invocation. If closing the client fails, the tool
+`serpapi.AsyncClient` per invocation. If you cancel a call, the tool waits for
+client cleanup to finish before propagating cancellation. If cleanup fails, the tool
 logs a warning without the exception details and preserves the result, request
 error, or cancellation. To reuse connections across calls, pass your own
 client and close it after all calls finish:
