@@ -143,6 +143,10 @@ def test_multi_engine_tool_honors_custom_default_and_rejects_invalid_default() -
 
 
 def test_vertical_engine_boundaries_fail_before_calling_client() -> None:
+    with pytest.raises(ValueError, match=r"google_scholar.*scholar_search"):
+        web_search(provider="function", allowed_engines=["google_scholar"])
+    with pytest.raises(ValueError, match=r"google_product.*product_details"):
+        shopping_search(provider="function", allowed_engines=["google_product"])
     with pytest.raises(ValueError, match=r"google_news.*news_search"):
         web_search(
             provider="function",

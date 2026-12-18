@@ -50,7 +50,7 @@ All constructors accept these options:
 | `include_examples` | `True` | Keep or remove the short invocation hint in the tool description. |
 | `name` | constructor name | Give separately configured tools distinct names the model can understand. |
 
-Search tools accept `result_limit` to cap each result list in either mode. Set it to `None` to keep all results. To limit pages fetched by `web_crawl`, set `max_pages` in `default_params`.
+List searches, reviews and transcripts accept `result_limit` in either mode. Set it to `None` to keep all results. `ai_search`, `place_details` and `product_details` do not accept a limit. To limit pages fetched by `web_crawl`, set `max_pages` in `default_params`.
 
 ```python
 from serpapi_search_tools import news_search
@@ -98,10 +98,17 @@ The search inputs and useful SerpApi parameters depend on the capability:
 | [`web_crawl`](web_crawl.html) | Page and depth limits in `default_params` |
 | [`web_fetch`](web_fetch.html) | Content selectors and other Extract settings in `default_params` |
 | [`news_search`](news_search.html) | Google News query-mode locale and query filters |
+| [`scholar_search`](scholar_search.html) | Inclusive publication year bounds |
+| [`forums_search`](forums_search.html) | Google Forums keyword search |
+| [`jobs_search`](jobs_search.html) | Job title, skills and optional search location |
+| [`ai_search`](ai_search.html) | Google AI Mode query and available citations |
 | [`maps_search`](maps_search.html) | Typed location/zoom/nearby inputs plus Maps defaults |
+| [`place_details`](place_details.html), [`place_reviews`](place_reviews.html) | Google Maps place IDs and review filters |
 | [`images_search`](images_search.html) | Safe search and image filters |
 | [`shopping_search`](shopping_search.html) | `allowed_engines`, `default_engine`, and marketplace-specific defaults |
 | [`videos_search`](videos_search.html) | YouTube locale and filter token settings |
+| [`youtube_transcript`](youtube_transcript.html) | Language preference and segment limit |
+| [`product_details`](product_details.html) | Google Shopping product ID or offer token |
 | [`hotels_search`](hotels_search.html) | Typed stay/occupancy fields plus currency and property filters |
 | [`flights_search`](flights_search.html) | Typed route/passenger fields plus currency, airline, bag, stop, and time filters |
 | [`travel_explore_search`](travel_explore_search.html) | Typed destination constraints plus discovery filters |
@@ -146,6 +153,8 @@ All tools default to `SearchResultMode.COMPACT`. For search tools, compact mode 
 | `shopping_search` | `60` |
 | `hotels_search` | `20` |
 | `travel_explore_search` | `50` |
+| `scholar_search`, `forums_search`, `jobs_search`, `place_reviews` | `10` |
+| `youtube_transcript` | `None` (all segments; language options are not limited) |
 
 | Tool | Compact result families |
 | --- | --- |
@@ -158,6 +167,13 @@ All tools default to `SearchResultMode.COMPACT`. For search tools, compact mode 
 | `web_search` with Yahoo | `answer_box`, `knowledge_graph`, `organic_results` |
 | `web_search` with DuckDuckGo | `knowledge_graph`, `organic_results` |
 | `news_search` | `news_results` |
+| `scholar_search`, `forums_search` | `organic_results` |
+| `jobs_search` | `jobs_results` |
+| `ai_search` | `text_blocks` or the Markdown answer, plus available `references` |
+| `place_details` | `place_results` |
+| `place_reviews` | `reviews` |
+| `product_details` | `product_results` |
+| `youtube_transcript` | `transcript`, `available_transcripts` |
 | `maps_search` | `local_results`; exact-place responses use `place_results` |
 | `images_search` | `images_results` |
 | `shopping_search` | `shopping_results` for Google Shopping; `organic_results` for Amazon, Walmart, and eBay |

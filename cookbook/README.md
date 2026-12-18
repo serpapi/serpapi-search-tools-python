@@ -8,7 +8,7 @@ Every cookbook agent receives compact Markdown from its SerpApi tools. The scrip
 
 | SDK | Agent | SerpApi capabilities |
 | --- | --- | --- |
-| [LangChain](langchain/) | Deep market research brief | Web and news |
+| [LangChain](langchain/) | Deep market research brief | Web, news, papers, jobs, forums and AI answers |
 | [LangGraph](langgraph/) | Product-launch intelligence graph | Web, news, and shopping |
 | [CrewAI](crewai/) | Collaborative trip planner | Flights, hotels, and maps |
 | [LlamaIndex](llamaindex/) | Remote-work destination brief | Travel explore, web, and maps |

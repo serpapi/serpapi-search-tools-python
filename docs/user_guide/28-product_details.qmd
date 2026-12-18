@@ -1,0 +1,28 @@
+---
+title: Product details
+guide-section: Search tools
+---
+
+# Inspect a listing with `product_details`
+
+Pass a Google Shopping `product_id` to the
+[Google Product API](https://serpapi.com/google-product-api) for product details.
+For a specific offer, pass `immersive_product_page_token` as `page_token`
+instead. Only full JSON from [`shopping_search`](shopping_search.html) retains
+the token. Do not use another marketplace's identifiers.
+
+```python
+import json
+from serpapi_search_tools import product_details, shopping_search
+
+find = shopping_search(provider="function", response_format="json", mode="full", result_limit=3)
+inspect_product = product_details(provider="function")
+items = json.loads(find(query="coffee grinder")).get("shopping_results", [])
+for item in items:
+    if token := item.get("immersive_product_page_token"):
+        print(inspect_product(page_token=token))
+        break
+```
+
+Compact JSON keeps `product_results`. Use `mode="full"` for
+additional sections. Each lookup is a separate request, not a purchase.

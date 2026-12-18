@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from collections.abc import Callable, Iterable, Mapping
 from copy import deepcopy
 from dataclasses import dataclass, field
@@ -91,6 +92,13 @@ _SAFE_SEARCH_INFORMATION_KEYS = (
     "organic_results_state",
 )
 _COMPACT_RESULT_KEYS_BY_ENGINE: Mapping[str, tuple[str, ...]] = {
+    "google_scholar": ("organic_results",),
+    "google_forums": ("organic_results",),
+    "google_jobs": ("jobs_results",),
+    "google_ai_mode": ("text_blocks", "references"),
+    "youtube_video_transcript": ("transcript", "available_transcripts"),
+    "google_product": ("product_results",),
+    "google_maps_reviews": ("reviews",),
     "google": ("answer_box", "knowledge_graph", "ai_overview", "organic_results"),
     "google_light": _GOOGLE_LIGHT_RESULT_KEYS,
     "bing": ("answer_box", "knowledge_graph", "copilot_answer", "organic_results"),
@@ -116,6 +124,12 @@ _COMPACT_RESULT_KEYS_BY_ENGINE: Mapping[str, tuple[str, ...]] = {
     "google_travel_explore": ("destinations",),
 }
 _COMPACT_MARKDOWN_HEADINGS_BY_ENGINE: Mapping[str, tuple[str, ...]] = {
+    "google_scholar": ("Organic Results",),
+    "google_forums": ("Organic Results",),
+    "google_jobs": ("Jobs Results",),
+    "youtube_video_transcript": ("Transcript", "Available Transcripts"),
+    "google_product": ("Product Results",),
+    "google_maps_reviews": ("Reviews",),
     "google": ("Answer Box", "Knowledge Graph", "AI Overview", "Organic Results"),
     "google_light": (
         "Answer Box",
@@ -147,7 +161,15 @@ _COMPACT_MARKDOWN_HEADINGS_BY_ENGINE: Mapping[str, tuple[str, ...]] = {
     "google_flights": ("Best Flights", "Other Flights"),
     "google_travel_explore": ("Destinations",),
 }
+_WRAPPED_RESULT_HEADINGS: Mapping[str, frozenset[str]] = {
+    "google_scholar": frozenset({"Organic Results"}),
+    "google_forums": frozenset({"Organic Results"}),
+    "google_jobs": frozenset({"Jobs Results"}),
+    "youtube_video_transcript": frozenset({"Transcript"}),
+    "google_maps_reviews": frozenset({"Reviews"}),
+}
 _LIMITED_MARKDOWN_HEADINGS_BY_ENGINE: Mapping[str, frozenset[str]] = {
+    **_WRAPPED_RESULT_HEADINGS,
     "google": frozenset({"Organic Results"}),
     "google_light": frozenset(
         {"Organic Results", "Related Questions", "Related Searches", "Top Stories"}
@@ -388,7 +410,15 @@ def _format_markdown_result(
     if mode is SearchResultMode.FULL and result_limit is None:
         return result
 
+    wrapped_headings = _WRAPPED_RESULT_HEADINGS.get(engine)
+    if wrapped_headings:
+        result = result.replace("\r\n", "\n").replace("\r", "\n")
     frontmatter, body = _split_markdown_frontmatter(result)
+    if engine == "google_ai_mode":
+        # The answer can be free-form prose followed by a references section.
+        return body.lstrip("\n")
+    if wrapped_headings:
+        body = _join_wrapped_result_rows(body, wrapped_headings)
     parser = mistune.create_markdown(renderer=None, plugins=["table"])
     tokens, state = parser.parse(body)
     if not isinstance(tokens, list):
@@ -408,6 +438,41 @@ def _format_markdown_result(
         compact = rendered.strip()
         return f"{compact}\n" if compact else ""
     return f"{frontmatter}{rendered}"
+
+
+def _join_wrapped_result_rows(body: str, headings: frozenset[str]) -> str:
+    # SerpApi cells can contain literal newlines, even headings. Repair only the
+    # primary table before Mistune splits the rest of its rows into paragraphs.
+    awaiting_table = False
+    width = 0
+    pipes = 0
+    row: list[str] = []
+    output: list[str] = []
+    for line in body.split("\n"):
+        if not row:
+            if not line.startswith("|"):
+                width = 0
+                if line.startswith("##"):
+                    awaiting_table = line.startswith("## ") and line[3:].strip() in headings
+            if not width:
+                if awaiting_table and re.fullmatch(r"\|(?:[ \t]*:?-+:?[ \t]*\|)+[ \t]*", line):
+                    width = line.count("|")
+                    awaiting_table = False
+                output.append(line)
+                continue
+
+        row.append(line)
+        # A pipe is escaped only after an odd number of backslashes.
+        pipes += len(re.findall(r"(?<!\\)(?:\\\\)*\|", line))
+        if pipes < width:
+            continue
+        if pipes == width and len(row) > 1:
+            output.append(" ".join(part.strip() for part in row if part.strip()))
+        else:
+            output.extend(row)
+        row.clear()
+        pipes = 0
+    return "\n".join(output + row)
 
 
 def _split_markdown_frontmatter(result: str) -> tuple[str, str]:
@@ -523,7 +588,11 @@ def _compact_result(
     engine: str,
 ) -> dict[str, Any]:
     compact = {"error": result["error"]} if "error" in result else {}
-    included_result = False
+    if engine == "google_ai_mode" and not result.get("text_blocks"):
+        for field in ("markdown", "reconstructed_markdown"):
+            if result.get(field):
+                compact[field] = result[field]
+                break
     for key in _COMPACT_RESULT_KEYS_BY_ENGINE.get(engine, ()):
         if key not in result:
             continue
@@ -532,8 +601,7 @@ def _compact_result(
             compact[key] = [_compact_result_item(item, engine=engine) for item in value]
         else:
             compact[key] = value
-        included_result = True
-    if "error" in compact or included_result:
+    if compact:
         return compact
 
     search_information = result.get("search_information")
@@ -582,7 +650,7 @@ def _limit_result_lists(
         return limited
     for key in _COMPACT_RESULT_KEYS_BY_ENGINE.get(engine, ()):
         value = limited.get(key)
-        if isinstance(value, list):
+        if isinstance(value, list) and key != "available_transcripts":
             limited[key] = value[:result_limit]
     return limited
 

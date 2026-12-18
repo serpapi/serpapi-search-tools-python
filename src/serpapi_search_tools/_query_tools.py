@@ -53,6 +53,13 @@ SHOPPING_QUERY_PARAM_BY_ENGINE: Mapping[str, str] = {
 
 _VERTICAL_HINTS: Mapping[str, str] = {
     "extract": "web_fetch",
+    "google_scholar": "scholar_search",
+    "google_forums": "forums_search",
+    "google_jobs": "jobs_search",
+    "google_ai_mode": "ai_search",
+    "youtube_video_transcript": "youtube_transcript",
+    "google_product": "product_details",
+    "google_maps_reviews": "place_reviews",
     "google_news": "news_search",
     "google_maps": "maps_search",
     "google_images": "images_search",

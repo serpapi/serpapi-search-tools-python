@@ -1,0 +1,20 @@
+---
+title: Forum search
+guide-section: Search tools
+---
+
+# Find discussions with `forums_search`
+
+Use [Google Forums](https://serpapi.com/google-forums-api) to look for
+firsthand reports, recommendations and troubleshooting threads. The only
+agent input is `query`.
+
+```python
+from serpapi_search_tools import forums_search
+
+threads = forums_search(provider="function", result_limit=5)
+print(threads(query="coffee grinder inconsistent grind size"))
+```
+
+Compact JSON keeps `organic_results`. Search snippets are not the complete
+discussion. Use [`web_fetch`](web_fetch.html) on a public thread to read more.

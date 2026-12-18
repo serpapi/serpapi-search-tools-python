@@ -149,10 +149,18 @@ Browse the [runnable examples](https://github.com/serpapi/serpapi-search-tools-p
 | `web_crawl`             | `extract` (read linked pages)                           | `url`                                         |
 | `web_fetch`           | `extract`                                               | `url`                                         |
 | `news_search`           | `google_news`                                           | `query`                                       |
+| `scholar_search`        | `google_scholar`                                        | `query`                                       |
+| `forums_search`         | `google_forums`                                         | `query`                                       |
+| `jobs_search`           | `google_jobs`                                           | `query`                                       |
+| `ai_search`             | `google_ai_mode`                                        | `query`                                       |
 | `maps_search`           | `google_maps`                                           | `query`                                       |
+| `place_details`         | `google_maps`                                           | `place_id`                                    |
+| `place_reviews`         | `google_maps_reviews`                                   | `place_id`                                    |
 | `images_search`         | `google_images`                                         | `query`                                       |
 | `shopping_search`       | `google_shopping`, `amazon`, `walmart`, `ebay`          | `query`                                       |
+| `product_details`       | `google_product`                                        | `product_id` or `page_token`                  |
 | `videos_search`         | `youtube`                                               | `query`                                       |
+| `youtube_transcript`    | `youtube_video_transcript`                              | `video_id` (ID or URL)                        |
 | `hotels_search`         | `google_hotels`                                         | `query`, `check_in_date`, `check_out_date`    |
 | `flights_search`        | `google_flights`                                        | `departure_id`, `arrival_id`, `outbound_date` |
 | `travel_explore_search` | `google_travel_explore`                                 | `departure_id`                                |
@@ -205,9 +213,21 @@ tools = [
 ]
 ```
 
-`news_search` supports keyword searches in Google News. `maps_search` searches Google Maps and accepts optional `location`, `zoom` (`3` through `30`), and `nearby` fields. Use `nearby=True` for “near me” intent with a separate `location`; leave it false when the query already names a city or area. Place details, reviews, and directions use different SerpApi APIs and are not part of this search tool.
+`news_search` supports keyword searches in Google News. `maps_search` searches Google Maps and accepts optional `location`, `zoom` (`3` through `30`), and `nearby` fields. Use `nearby=True` for “near me” intent with a separate `location`; leave it false when the query already names a city or area. Pass a Google Maps `place_id` to `place_details` or `place_reviews` for a separate lookup.
 
 `images_search` returns images and their source pages. `videos_search` searches YouTube videos, Shorts, channels, playlists, movies, and categories.
+
+### Research and follow-ups
+
+```python
+from serpapi_search_tools import ai_search, forums_search, jobs_search, scholar_search
+
+research = [scholar_search(), forums_search(), jobs_search(), ai_search()]
+papers = scholar_search(provider="function", result_limit=3)
+print(papers(query="battery recycling", year_from=2020))
+```
+
+These tools each use one source. Google AI Mode may not provide references; verify claims against the original sources. The [direct example](examples/direct_research.py) also shows how to read a YouTube transcript, inspect a Google Shopping product, and get details and reviews for a Google Maps result.
 
 ### Shopping
 
@@ -256,7 +276,7 @@ Every constructor accepts:
 | `mode`             | Result detail level; compact mode is the default, while full mode keeps supporting sections and all fields on retained results |
 | `response_format`  | Output serialization; Markdown is the default, while `SearchResultFormat.JSON` returns compact or full JSON text |
 
-Search tools accept `result_limit` to cap each result list in either mode. Set it to `None` to keep all results. For `web_crawl`, use `default_params={"max_pages": 3}` to bound the number of pages fetched.
+List searches, reviews and transcripts accept `result_limit` in either mode. Set it to `None` to keep all results. AI answers and individual place and product details stay intact. For `web_crawl`, use `default_params={"max_pages": 3}` to bound the number of pages fetched.
 
 `web_search` and `shopping_search` also accept `allowed_engines` and `default_engine`. The tool offers only the engine values you configure.
 
@@ -297,13 +317,20 @@ The search runtime raises `SerpApiSearchError` for SerpApi and transport failure
 - [Yahoo](https://serpapi.com/yahoo-search-api)
 - [DuckDuckGo](https://serpapi.com/duckduckgo-search-api)
 - [Google News](https://serpapi.com/google-news-api)
+- [Google Scholar](https://serpapi.com/google-scholar-api)
+- [Google Forums](https://serpapi.com/google-forums-api)
+- [Google Jobs](https://serpapi.com/google-jobs-api)
+- [Google AI Mode](https://serpapi.com/google-ai-mode-api)
 - [Google Maps](https://serpapi.com/google-maps-api)
+- [Google Maps Reviews](https://serpapi.com/google-maps-reviews-api)
 - [Google Images](https://serpapi.com/google-images-api)
 - [Google Shopping](https://serpapi.com/google-shopping-api)
+- [Google Product](https://serpapi.com/google-product-api)
 - [Amazon](https://serpapi.com/amazon-search-api)
 - [Walmart](https://serpapi.com/walmart-search-api)
 - [eBay](https://serpapi.com/ebay-search-api)
 - [YouTube](https://serpapi.com/youtube-search-api)
+- [YouTube Video Transcript](https://serpapi.com/youtube-video-transcript)
 - [Google Hotels](https://serpapi.com/google-hotels-api)
 - [Google Flights](https://serpapi.com/google-flights-api)
 - [Google Travel Explore](https://serpapi.com/google-travel-explore-api)

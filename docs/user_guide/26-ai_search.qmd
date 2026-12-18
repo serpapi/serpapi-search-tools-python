@@ -1,0 +1,23 @@
+---
+title: AI search
+guide-section: Search tools
+---
+
+# Inspect answers with `ai_search`
+
+Pass a `query` to [Google AI Mode](https://serpapi.com/google-ai-mode-api).
+Use its references as starting points for research. Verify claims using
+the original pages; a generated answer is not independent evidence.
+
+```python
+from serpapi_search_tools import ai_search
+
+answers = ai_search(provider="function")
+print(answers(query="How do Python wheels work?"))
+```
+
+Compact JSON keeps `text_blocks` and `references` when provided. If there are
+no text blocks, it keeps the available `markdown` or `reconstructed_markdown`
+answer instead. Compact Markdown preserves the answer body, including
+free-form text and references.
+There is no `result_limit`: truncating lists could break citation indexes.

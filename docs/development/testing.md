@@ -118,9 +118,11 @@ Together, the shared and isolated environments run every SDK that exposes an
 OpenAI-compatible agent path with a fake SerpApi client, exercise the top SDKs
 across representative input shapes, and keep one separate real-SerpApi
 end-to-end case. Microsoft Agent Framework and OpenAI Agents use isolated
-dependency branches. Claude Agent SDK and Semantic Kernel are covered by
-deterministic native-handler invocation tests because their execution APIs do
-not use this common chat-completions harness.
+dependency branches. The provider smoke matrix checks web search and each
+of the eight research and detail tools, one tool per prompt, against the
+outgoing SerpApi arguments. For Claude Agent SDK the local model receives
+the native MCP schema and its generated arguments go to the SDK handler,
+not a Claude agent loop. Google ADK needs LiteLLM for real model calls.
 
 The same suites are available as isolated tox environments:
 
@@ -133,11 +135,25 @@ uv run tox -e openai-compat-openai-agents
 
 ## Live SerpApi tests
 
+Set `SERPAPI_API_KEY` in the environment. Run the core release checks or the
+extended engine matrix separately:
+
 ```bash
-SERPAPI_API_KEY=... uv run pytest -q -m live
+uv run tox -e live
+uv run pytest -q -m live tests/test_live_engines.py
 ```
 
-These tests spend SerpApi quota. They cover every advertised engine, including
+The extended matrix makes 36 live calls plus listing lookups for product and
+place IDs. It checks compact and full JSON and Markdown. To exercise a native
+SDK, install its extra and set `SERPAPI_SEARCH_TOOL_REQUIRED_PROVIDER`, e.g.:
+
+```bash
+SERPAPI_SEARCH_TOOL_REQUIRED_PROVIDER=langchain \
+  uv run --extra langchain pytest -q -m live tests/test_live_engines.py -k compact-json
+```
+
+These tests spend SerpApi quota. The extended matrix is not part of the
+automatic release checks. The core tests cover
 Yahoo, Amazon, Walmart, eBay, and YouTube's native query keys and structured
 hotels, flights, and travel-explore requests. The core suite runs on Python 3.14
 and checks non-empty result families, typed parameter effects, Unicode, error

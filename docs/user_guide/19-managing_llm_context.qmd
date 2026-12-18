@@ -78,11 +78,15 @@ Each tool has a default suited to its result type:
 | `images_search` | `50` |
 | `shopping_search` | `60` |
 | `videos_search` | `10` |
+| `scholar_search`, `forums_search`, `jobs_search`, `place_reviews` | `10` |
+| `youtube_transcript` | `None` (all segments; language options are never truncated) |
 | `hotels_search` | `20` |
 | `flights_search` | `10` per flight list |
 | `travel_explore_search` | `50` |
 
 These are maximums. If SerpApi returns fewer results, the tool returns the available results.
+`ai_search` keeps the answer and citations together. `product_details` and
+`place_details` return a single item. These three tools have no `result_limit`.
 
 ## Keep every returned result
 
