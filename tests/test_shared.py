@@ -688,7 +688,6 @@ def test_result_limit_applies_independently_to_each_result_family() -> None:
                 "title": "Grinder",
                 "price": "$25",
                 "product_link": "https://shopping.test/product",
-                "immersive_product_page_token": "large-token",
             },
         ),
         (

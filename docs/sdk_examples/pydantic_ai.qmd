@@ -58,7 +58,6 @@ themes.”
 
 ```python
 image_search = images_search(
-    allowed_engines=["google_images"],
     default_params={"hl": "en", "gl": "us"},
     result_limit=5,
     include_examples=False,

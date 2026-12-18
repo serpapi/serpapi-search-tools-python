@@ -73,7 +73,6 @@ def main() -> None:
         tools=[
             news_search(
                 provider="haystack",
-                allowed_engines=["google_news"],
                 default_params={"hl": "en", "gl": "us"},
                 result_limit=7,
             ),

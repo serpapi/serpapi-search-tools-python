@@ -5,22 +5,17 @@ guide-section: Search tools
 
 # Inspect a listing with `product_details`
 
-Pass exactly one `product_id` or `page_token` from a matching
-[`shopping_search`](shopping_search.html) result. Use `response_format="json"`
-on the search tool to retrieve these fields reliably.
-
-| Detail engine | Listing source | Value to supply |
-| --- | --- | --- |
-| [google_product](https://serpapi.com/google-product-api) (default) | Google Shopping | `product_id` or `immersive_product_page_token` as `page_token` for the specific offer |
-| [amazon_product](https://serpapi.com/amazon-product-api) | Amazon | `asin` as `product_id` |
-| [walmart_product](https://serpapi.com/walmart-product-api) | Walmart | `product_id` |
-| [ebay_product](https://serpapi.com/ebay-product-api) | eBay | `product_id` |
+Pass a Google Shopping `product_id` to the
+[Google Product API](https://serpapi.com/google-product-api) for product details.
+For a specific offer, pass `immersive_product_page_token` as `page_token`
+instead. Only full JSON from [`shopping_search`](shopping_search.html) retains
+the token. Do not use another marketplace's identifiers.
 
 ```python
 import json
 from serpapi_search_tools import product_details, shopping_search
 
-find = shopping_search(provider="function", response_format="json", result_limit=3)
+find = shopping_search(provider="function", response_format="json", mode="full", result_limit=3)
 inspect_product = product_details(provider="function")
 items = json.loads(find(query="coffee grinder")).get("shopping_results", [])
 for item in items:
@@ -29,5 +24,5 @@ for item in items:
         break
 ```
 
-Compact results include the source's product section. Use `mode="full"` for
+Compact JSON keeps `product_results`. Use `mode="full"` for
 additional sections. Each lookup is a separate request, not a purchase.

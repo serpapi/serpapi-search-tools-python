@@ -43,7 +43,7 @@ agent = create_agent(
             provider="langchain",
             allowed_engines=["google_light", "bing"],
         ),
-        news_search(provider="langchain", allowed_engines=["google_news"]),
+        news_search(provider="langchain"),
         scholar_search(provider="langchain", result_limit=3),
         jobs_search(provider="langchain", result_limit=3),
         forums_search(provider="langchain", result_limit=3),

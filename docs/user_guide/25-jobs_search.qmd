@@ -5,22 +5,15 @@ guide-section: Search tools
 
 # Find listings with `jobs_search`
 
-Use `query` for a job title, employer or skills. `location` and `engine` are
-optional. The sources differ in geographic coverage and filter semantics.
+Use `query` for a job title, employer or skills. The optional `location`
+sets the search origin for [Google Jobs](https://serpapi.com/google-jobs-api).
 
 ```python
 from serpapi_search_tools import jobs_search
 
 jobs = jobs_search(provider="function", result_limit=5)
-print(jobs(query="software engineer", location="Austin, TX", engine="indeed_jobs"))
+print(jobs(query="software engineer", location="Austin, TX"))
 ```
 
-| Engine | Location | Compact JSON |
-| --- | --- | --- |
-| [google_jobs](https://serpapi.com/google-jobs-api) (default) | Search origin | `jobs_results` |
-| [indeed_jobs](https://serpapi.com/indeed-jobs-api) | US locations or Remote, sent as `l` | `jobs_results` |
-| [glassdoor_jobs](https://serpapi.com/glassdoor-jobs-api) | City, state or country | `jobs_results` |
-| [upwork_jobs](https://serpapi.com/upwork-jobs-api) | Omit `location`; set `client_location` or `freelancer_location` in `engine_params` | `organic_results` |
-
-Salary, job type and application links are source-dependent. Use
-`allowed_engines` to restrict the agent to sources appropriate for its market.
+Compact JSON keeps `jobs_results`. Salary, job type and application links
+vary by listing. Do not combine `location` with `uule` in `default_params`.

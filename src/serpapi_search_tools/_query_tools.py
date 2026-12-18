@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from enum import Enum
 from typing import Any, cast
-from urllib.parse import quote_plus
 
 from serpapi_search_tools._adapters import as_provider_tool
 from serpapi_search_tools._shared import (
@@ -26,40 +25,6 @@ class WebSearchEngine(str, Enum):
     BING = "bing"
     YAHOO = "yahoo"
     DUCKDUCKGO = "duckduckgo"
-    BRAVE = "brave"
-    SEARCH_INDEX = "search_index"
-    DUCKDUCKGO_LIGHT = "duckduckgo_light"
-    STARTPAGE = "startpage"
-
-
-class NewsSearchEngine(str, Enum):
-    """News sources supported by :func:`news_search`."""
-
-    GOOGLE_NEWS = "google_news"
-    GOOGLE_NEWS_LIGHT = "google_news_light"
-    BING_NEWS = "bing_news"
-    BRAVE_NEWS = "brave_news"
-    DUCKDUCKGO_NEWS = "duckduckgo_news"
-
-
-class ImagesSearchEngine(str, Enum):
-    """Image indexes supported by :func:`images_search`."""
-
-    GOOGLE_IMAGES = "google_images"
-    GOOGLE_IMAGES_LIGHT = "google_images_light"
-    BING_IMAGES = "bing_images"
-    BRAVE_IMAGES = "brave_images"
-    DUCKDUCKGO_IMAGES = "duckduckgo_images"
-
-
-class VideosSearchEngine(str, Enum):
-    """Video sources supported by :func:`videos_search`."""
-
-    YOUTUBE = "youtube"
-    GOOGLE_VIDEOS = "google_videos"
-    GOOGLE_VIDEOS_LIGHT = "google_videos_light"
-    BING_VIDEOS = "bing_videos"
-    BRAVE_VIDEOS = "brave_videos"
 
 
 class ShoppingSearchEngine(str, Enum):
@@ -69,33 +34,70 @@ class ShoppingSearchEngine(str, Enum):
     AMAZON = "amazon"
     WALMART = "walmart"
     EBAY = "ebay"
-    GOOGLE_SHOPPING_LIGHT = "google_shopping_light"
-    BING_SHOPPING = "bing_shopping"
-    DUCKDUCKGO_SHOPPING = "duckduckgo_shopping"
-    TARGET = "target"
-    BEST_BUY = "best_buy"
 
 
-_QUERY_OVERRIDES = {
+WEB_QUERY_PARAM_BY_ENGINE: Mapping[str, str] = {
+    "google": "q",
+    "google_light": "q",
+    "bing": "q",
     "yahoo": "p",
-    "youtube": "search_query",
+    "duckduckgo": "q",
+}
+
+SHOPPING_QUERY_PARAM_BY_ENGINE: Mapping[str, str] = {
+    "google_shopping": "q",
     "amazon": "k",
     "walmart": "query",
     "ebay": "_nkw",
 }
 
-_VERTICAL_HINTS: dict[str, str] = {
+_VERTICAL_HINTS: Mapping[str, str] = {
     "extract": "web_fetch",
-    **dict.fromkeys(WebSearchEngine, "web_search"),
-    **dict.fromkeys(NewsSearchEngine, "news_search"),
-    **dict.fromkeys(ImagesSearchEngine, "images_search"),
-    **dict.fromkeys(VideosSearchEngine, "videos_search"),
-    **dict.fromkeys(ShoppingSearchEngine, "shopping_search"),
+    "google_scholar": "scholar_search",
+    "google_forums": "forums_search",
+    "google_jobs": "jobs_search",
+    "google_ai_mode": "ai_search",
+    "youtube_video_transcript": "youtube_transcript",
+    "google_product": "product_details",
+    "google_maps_reviews": "place_reviews",
+    "google_news": "news_search",
     "google_maps": "maps_search",
+    "google_images": "images_search",
+    "youtube": "videos_search",
+    "google_shopping": "shopping_search",
+    "amazon": "shopping_search",
+    "walmart": "shopping_search",
+    "ebay": "shopping_search",
     "google_hotels": "hotels_search",
     "google_flights": "flights_search",
     "google_travel_explore": "travel_explore_search",
+    "google": "web_search",
+    "google_light": "web_search",
+    "bing": "web_search",
+    "yahoo": "web_search",
+    "duckduckgo": "web_search",
 }
+
+
+def _runtime(
+    *,
+    api_key: str | None,
+    client: SearchClient | None,
+    default_params: Mapping[str, Any] | None,
+    timeout: float | None,
+    mode: SearchResultMode | str,
+    response_format: SearchResultFormat | str,
+    result_limit: int | None,
+) -> SearchRuntime:
+    return SearchRuntime(
+        api_key=api_key,
+        client=client,
+        default_params=default_params,
+        timeout=timeout,
+        mode=mode,
+        response_format=response_format,
+        result_limit=result_limit,
+    )
 
 
 def _normalize_allowed_engines(
@@ -154,65 +156,49 @@ def _normalize_default_engine(
     return normalized
 
 
-class EngineSelection:
-    """Use the same constrained engine choices for Python calls and SDK schemas."""
-
-    def __init__(
-        self,
-        name: str,
-        catalog: type[Enum],
-        allowed_engines: Iterable[str | Enum] | str | Enum | None,
-        default_engine: str | Enum | None,
-        preferred_engine: str,
-        runtime: SearchRuntime,
-    ) -> None:
-        self.name = name
-        self.allowed = _normalize_allowed_engines(allowed_engines, catalog=catalog, tool_name=name)
-        selected = _normalize_default_engine(
-            default_engine, allowed_engines=self.allowed, preferred=preferred_engine, tool_name=name
-        )
-        for engine in runtime.engine_params or {}:
-            self.resolve(engine)
-        self.annotation = Enum(
-            "AllowedEngine", {engine.upper(): engine for engine in self.allowed}, type=str
-        )
-        self.default = self.annotation(selected)
-        self.schema = {
-            "type": "string",
-            "enum": list(self.allowed),
-            "default": selected,
-            "description": f"Source to use for this request. Defaults to {selected}.",
-        }
-
-    def resolve(self, engine: str | Enum) -> str:
-        value = engine.value if isinstance(engine, Enum) else engine
-        if value not in self.allowed:
-            choices = ", ".join(self.allowed)
-            raise ValueError(f"Engine '{value}' is not allowed by {self.name}. Allowed: {choices}.")
-        return value
-
-
 def _multi_engine_query_definition(
     *,
     name: str,
     description: str,
     catalog: type[Enum],
+    query_params: Mapping[str, str],
     allowed_engines: Iterable[str | Enum] | str | Enum | None,
     default_engine: str | Enum | None,
     preferred_engine: str,
+    engine_purposes: Mapping[str, str],
     runtime: SearchRuntime,
     include_examples: bool,
 ) -> ToolDefinition:
-    engines = EngineSelection(
-        name, catalog, allowed_engines, default_engine, preferred_engine, runtime
+    allowed = _normalize_allowed_engines(
+        allowed_engines,
+        catalog=catalog,
+        tool_name=name,
     )
+    selected_default = _normalize_default_engine(
+        default_engine,
+        allowed_engines=allowed,
+        preferred=preferred_engine,
+        tool_name=name,
+    )
+    AllowedEngine = Enum(
+        "AllowedEngine",
+        {engine.upper(): engine for engine in allowed},
+        type=str,
+    )
+    allowed_engine_type = AllowedEngine
+    default_member = AllowedEngine(selected_default)
 
     def query_tool(
         query: str,
-        engine: str | Enum = engines.default,
+        engine: Any = default_member,
     ) -> str:
-        normalized_engine = engines.resolve(engine)
-        native_query = _QUERY_OVERRIDES.get(normalized_engine, "q")
+        normalized_engine = cast(str, engine.value) if isinstance(engine, Enum) else engine
+        if normalized_engine not in allowed:
+            choices = ", ".join(allowed)
+            raise ValueError(
+                f"Engine '{normalized_engine}' is not allowed by {name}. Allowed: {choices}."
+            )
+        native_query = query_params[normalized_engine]
 
         def validate(params: dict[str, Any]) -> None:
             require_nonempty(params, native_query, label="query")
@@ -224,19 +210,28 @@ def _multi_engine_query_definition(
             validator=validate,
         )
 
-    engines_text = ", ".join(engines.allowed)
+    engines_text = ", ".join(allowed)
     complete_description = f"{description} Supported engines: {engines_text}."
     if include_examples:
-        complete_description += f" Example: query='coffee', engine='{engines.default.value}'."
+        complete_description += f" Example: query='coffee', engine='{selected_default}'."
     query_tool.__annotations__ = {
         "query": str,
-        "engine": engines.annotation,
+        "engine": allowed_engine_type,
         "return": str,
     }
     schema = object_schema(
         {
             "query": {"type": "string", "description": "The search query."},
-            "engine": engines.schema,
+            "engine": {
+                "type": "string",
+                "enum": list(allowed),
+                "default": selected_default,
+                "description": (
+                    f"Engine; defaults to {selected_default}. "
+                    + "; ".join(f"{engine}: {engine_purposes[engine]}" for engine in allowed)
+                    + "."
+                ),
+            },
         },
         required=["query"],
     )
@@ -283,7 +278,6 @@ def web_search(
     provider: ProviderName | str = "auto",
     allowed_engines: Iterable[WebSearchEngine | str] | WebSearchEngine | str | None = None,
     default_engine: WebSearchEngine | str | None = None,
-    engine_params: Mapping[str, Mapping[str, Any]] | None = None,
     include_examples: bool = True,
     api_key: str | None = None,
     client: SearchClient | None = None,
@@ -305,8 +299,6 @@ def web_search(
     default_engine
         Engine used when the model omits ``engine``. Defaults to Google Light
         when it is allowed.
-    engine_params
-        Per-engine overrides for ``default_params``, keyed by allowed engine.
     include_examples
         Add a short call example to the model-facing description.
     api_key, client, default_params, timeout, mode, response_format
@@ -328,11 +320,18 @@ def web_search(
         name=name,
         description="Search general web pages and return focused SerpApi results.",
         catalog=WebSearchEngine,
+        query_params=WEB_QUERY_PARAM_BY_ENGINE,
         allowed_engines=allowed_engines,
         default_engine=default_engine,
         preferred_engine=WebSearchEngine.GOOGLE_LIGHT.value,
-        runtime=SearchRuntime(
-            engine_params=engine_params,
+        engine_purposes={
+            "google": "rich results",
+            "google_light": "fast results",
+            "bing": "web index",
+            "yahoo": "web index",
+            "duckduckgo": "web index",
+        },
+        runtime=_runtime(
             api_key=api_key,
             client=client,
             default_params=default_params,
@@ -354,7 +353,6 @@ def shopping_search(
     | str
     | None = None,
     default_engine: ShoppingSearchEngine | str | None = None,
-    engine_params: Mapping[str, Mapping[str, Any]] | None = None,
     include_examples: bool = True,
     api_key: str | None = None,
     client: SearchClient | None = None,
@@ -375,8 +373,6 @@ def shopping_search(
         Marketplaces exposed in the model-facing ``engine`` enum.
     default_engine
         Marketplace used when the model omits ``engine``.
-    engine_params
-        Per-engine overrides for ``default_params``, keyed by allowed engine.
     include_examples
         Add a short call example to the model-facing description.
     api_key, client, default_params, timeout, mode, response_format
@@ -398,11 +394,17 @@ def shopping_search(
         name=name,
         description="Search products, prices, and merchants with SerpApi.",
         catalog=ShoppingSearchEngine,
+        query_params=SHOPPING_QUERY_PARAM_BY_ENGINE,
         allowed_engines=allowed_engines,
         default_engine=default_engine,
         preferred_engine=ShoppingSearchEngine.GOOGLE_SHOPPING.value,
-        runtime=SearchRuntime(
-            engine_params=engine_params,
+        engine_purposes={
+            "google_shopping": "merchant comparison",
+            "amazon": "listings",
+            "walmart": "listings",
+            "ebay": "listings",
+        },
+        runtime=_runtime(
             api_key=api_key,
             client=client,
             default_params=default_params,
@@ -438,7 +440,7 @@ def _fixed_query_factory(
         engine=engine,
         query_param=query_param,
         description=description,
-        runtime=SearchRuntime(
+        runtime=_runtime(
             api_key=api_key,
             client=client,
             default_params=default_params,
@@ -490,7 +492,7 @@ def _validate_engine_mode(engine: str, params: Mapping[str, Any]) -> None:
             raise ValueError("Google lat and lon must be supplied together.")
     elif engine == "google_light" and {"location", "uule"}.issubset(params):
         raise ValueError("Google Light location and uule cannot be combined.")
-    elif engine in {"duckduckgo", "duckduckgo_light"}:
+    elif engine == "duckduckgo":
         if {"search_assist", "m"}.issubset(params):
             raise ValueError("DuckDuckGo search_assist and m cannot be combined.")
         query = params.get("q")
@@ -500,22 +502,11 @@ def _validate_engine_mode(engine: str, params: Mapping[str, Any]) -> None:
         raise ValueError("Google Shopping location and uule cannot be combined.")
     elif engine == "amazon" and "node" in params:
         raise ValueError("shopping_search Amazon keyword mode cannot be combined with node.")
-    elif engine == "google_news":
-        _validate_news_query_mode(params)
-    elif engine == "google_images":
-        _validate_images_query_mode(params)
-    elif engine == "search_index" and params.get("type", "web") != "web":
-        raise ValueError("web_search supports only the web type of Search Index.")
-    elif engine == "bing_copilot" and len(quote_plus(params["q"])) > 4000:
-        raise ValueError("Bing Copilot query exceeds 4000 URL-encoded characters.")
 
 
 def news_search(
     *,
     provider: ProviderName | str = "auto",
-    allowed_engines: Iterable[NewsSearchEngine | str] | NewsSearchEngine | str | None = None,
-    default_engine: NewsSearchEngine | str | None = None,
-    engine_params: Mapping[str, Mapping[str, Any]] | None = None,
     include_examples: bool = True,
     api_key: str | None = None,
     client: SearchClient | None = None,
@@ -526,14 +517,12 @@ def news_search(
     result_limit: int | None = 20,
     name: str = "news_search",
 ) -> Any:
-    """Search current articles and stories, using Google News by default.
+    """Create a Google News query-mode tool for current articles and stories.
 
     Parameters
     ----------
     provider
         Agent SDK adapter name, ``"auto"``, or ``"function"``.
-    allowed_engines, default_engine, engine_params
-        Restrict sources, choose a default and set per-source parameters.
     include_examples
         Add a short call example to the model-facing description.
     api_key, client, default_params, timeout, mode, response_format
@@ -551,34 +540,27 @@ def news_search(
         A provider-native tool with one required ``query`` input.
     """
 
-    definition = _multi_engine_query_definition(
-        catalog=NewsSearchEngine,
-        allowed_engines=allowed_engines,
-        default_engine=default_engine,
-        preferred_engine="google_news",
-        description="Search current news articles by keyword.",
+    return _fixed_query_factory(
+        provider=provider,
+        engine="google_news",
+        query_param="q",
+        description="Search current news articles with Google News query mode.",
         include_examples=include_examples,
-        runtime=SearchRuntime(
-            api_key=api_key,
-            client=client,
-            default_params=default_params,
-            engine_params=engine_params,
-            timeout=timeout,
-            mode=mode,
-            response_format=response_format,
-            result_limit=result_limit,
-        ),
+        api_key=api_key,
+        client=client,
+        default_params=default_params,
+        timeout=timeout,
+        mode=mode,
+        response_format=response_format,
+        result_limit=result_limit,
         name=name,
+        validator=_validate_news_query_mode,
     )
-    return as_provider_tool(definition, provider)
 
 
 def images_search(
     *,
     provider: ProviderName | str = "auto",
-    allowed_engines: Iterable[ImagesSearchEngine | str] | ImagesSearchEngine | str | None = None,
-    default_engine: ImagesSearchEngine | str | None = None,
-    engine_params: Mapping[str, Mapping[str, Any]] | None = None,
     include_examples: bool = True,
     api_key: str | None = None,
     client: SearchClient | None = None,
@@ -589,14 +571,12 @@ def images_search(
     result_limit: int | None = 50,
     name: str = "images_search",
 ) -> Any:
-    """Search for image URLs and metadata, using Google Images by default.
+    """Create a Google Images tool for image URLs and metadata.
 
     Parameters
     ----------
     provider
         Agent SDK adapter name, ``"auto"``, or ``"function"``.
-    allowed_engines, default_engine, engine_params
-        Restrict sources, choose a default and set per-source parameters.
     include_examples
         Add a short call example to the model-facing description.
     api_key, client, default_params, timeout, mode, response_format
@@ -614,34 +594,27 @@ def images_search(
         A provider-native tool with one required ``query`` input.
     """
 
-    definition = _multi_engine_query_definition(
-        catalog=ImagesSearchEngine,
-        allowed_engines=allowed_engines,
-        default_engine=default_engine,
-        preferred_engine="google_images",
-        description="Search for image URLs and metadata.",
+    return _fixed_query_factory(
+        provider=provider,
+        engine="google_images",
+        query_param="q",
+        description="Search Google Images for image URLs and metadata.",
         include_examples=include_examples,
-        runtime=SearchRuntime(
-            api_key=api_key,
-            client=client,
-            default_params=default_params,
-            engine_params=engine_params,
-            timeout=timeout,
-            mode=mode,
-            response_format=response_format,
-            result_limit=result_limit,
-        ),
+        api_key=api_key,
+        client=client,
+        default_params=default_params,
+        timeout=timeout,
+        mode=mode,
+        response_format=response_format,
+        result_limit=result_limit,
         name=name,
+        validator=_validate_images_query_mode,
     )
-    return as_provider_tool(definition, provider)
 
 
 def videos_search(
     *,
     provider: ProviderName | str = "auto",
-    allowed_engines: Iterable[VideosSearchEngine | str] | VideosSearchEngine | str | None = None,
-    default_engine: VideosSearchEngine | str | None = None,
-    engine_params: Mapping[str, Mapping[str, Any]] | None = None,
     include_examples: bool = True,
     api_key: str | None = None,
     client: SearchClient | None = None,
@@ -652,14 +625,12 @@ def videos_search(
     result_limit: int | None = 10,
     name: str = "videos_search",
 ) -> Any:
-    """Search for videos across the web or on YouTube (the default).
+    """Create a YouTube tool for videos, channels, and playlists.
 
     Parameters
     ----------
     provider
         Agent SDK adapter name, ``"auto"``, or ``"function"``.
-    allowed_engines, default_engine, engine_params
-        Restrict sources, choose a default and set per-source parameters.
     include_examples
         Add a short call example to the model-facing description.
     api_key, client, default_params, timeout, mode, response_format
@@ -677,26 +648,21 @@ def videos_search(
         A provider-native tool with one required ``query`` input.
     """
 
-    definition = _multi_engine_query_definition(
-        catalog=VideosSearchEngine,
-        allowed_engines=allowed_engines,
-        default_engine=default_engine,
-        preferred_engine="youtube",
-        description="Find videos across the web or YouTube videos, channels, and playlists.",
+    return _fixed_query_factory(
+        provider=provider,
+        engine="youtube",
+        query_param="search_query",
+        description="Search YouTube for videos, channels, and playlists.",
         include_examples=include_examples,
-        runtime=SearchRuntime(
-            api_key=api_key,
-            client=client,
-            default_params=default_params,
-            engine_params=engine_params,
-            timeout=timeout,
-            mode=mode,
-            response_format=response_format,
-            result_limit=result_limit,
-        ),
+        api_key=api_key,
+        client=client,
+        default_params=default_params,
+        timeout=timeout,
+        mode=mode,
+        response_format=response_format,
+        result_limit=result_limit,
         name=name,
     )
-    return as_provider_tool(definition, provider)
 
 
 def maps_search(
@@ -739,7 +705,7 @@ def maps_search(
         A provider-native Google Maps search tool.
     """
 
-    runtime = SearchRuntime(
+    runtime = _runtime(
         api_key=api_key,
         client=client,
         default_params=default_params,

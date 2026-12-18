@@ -27,9 +27,9 @@ It helps to keep three layers separate:
    `query`, hotel dates, or flight airports. Each dedicated tool page lists
    these fields.
 2. **Constructor options** control how the Python tool is created, such as
-   `provider`, `name`, `timeout`, and engine choices.
-3. **SerpApi parameters** such as locale, currency, safe search, and pagination
-   go in `default_params` for shared settings or `engine_params` for a specific source.
+   `provider`, `name`, `timeout`, and web-engine choices.
+3. **`default_params`** are SerpApi engine parameters fixed by your application,
+   such as language, country, currency, safe search, or pagination.
 
 This separation keeps the agent's search inputs short while your application
 retains control of service-level settings.
@@ -50,13 +50,12 @@ All constructors accept these options:
 | `include_examples` | `True` | Keep or remove the short invocation hint in the tool description. |
 | `name` | constructor name | Give separately configured tools distinct names the model can understand. |
 
-List searches, reviews and transcripts accept `result_limit` to cap each result list in either mode. Set it to `None` to keep all results. Individual AI answers, products and places are not row-limited. To limit pages fetched by `web_crawl`, set `max_pages` in `default_params`.
+List searches, reviews and transcripts accept `result_limit` in either mode. Set it to `None` to keep all results. `ai_search`, `place_details` and `product_details` do not accept a limit. To limit pages fetched by `web_crawl`, set `max_pages` in `default_params`.
 
 ```python
 from serpapi_search_tools import news_search
 
 current_us_news = news_search(
-    allowed_engines=["google_news"],
     default_params={"hl": "en", "gl": "us"},
     result_limit=5,
     timeout=20.0,
@@ -98,18 +97,18 @@ The search inputs and useful SerpApi parameters depend on the capability:
 | [`web_map`](web_map.html) | Sitemap and subdomain discovery in `default_params` |
 | [`web_crawl`](web_crawl.html) | Page and depth limits in `default_params` |
 | [`web_fetch`](web_fetch.html) | Content selectors and other Extract settings in `default_params` |
-| [`news_search`](news_search.html) | Source-specific locale and query filters |
-| [`scholar_search`](scholar_search.html) | Publication index and year bounds |
+| [`news_search`](news_search.html) | Google News query-mode locale and query filters |
+| [`scholar_search`](scholar_search.html) | Inclusive publication year bounds |
 | [`forums_search`](forums_search.html) | Google Forums keyword search |
-| [`jobs_search`](jobs_search.html) | Job board and location filters |
-| [`ai_search`](ai_search.html) | AI answer source and its supported settings |
+| [`jobs_search`](jobs_search.html) | Job title, skills and optional search location |
+| [`ai_search`](ai_search.html) | Google AI Mode query and available citations |
 | [`maps_search`](maps_search.html) | Typed location/zoom/nearby inputs plus Maps defaults |
-| [`place_details`](place_details.html), [`place_reviews`](place_reviews.html) | Source-specific place IDs and review filters |
+| [`place_details`](place_details.html), [`place_reviews`](place_reviews.html) | Google Maps place IDs and review filters |
 | [`images_search`](images_search.html) | Safe search and image filters |
 | [`shopping_search`](shopping_search.html) | `allowed_engines`, `default_engine`, and marketplace-specific defaults |
-| [`product_details`](product_details.html) | Marketplace product ID or Google offer token |
-| [`videos_search`](videos_search.html) | Source-specific locale and video filters |
+| [`videos_search`](videos_search.html) | YouTube locale and filter token settings |
 | [`youtube_transcript`](youtube_transcript.html) | Language preference and segment limit |
+| [`product_details`](product_details.html) | Google Shopping product ID or offer token |
 | [`hotels_search`](hotels_search.html) | Typed stay/occupancy fields plus currency and property filters |
 | [`flights_search`](flights_search.html) | Typed route/passenger fields plus currency, airline, bag, stop, and time filters |
 | [`travel_explore_search`](travel_explore_search.html) | Typed destination constraints plus discovery filters |
@@ -149,13 +148,13 @@ All tools default to `SearchResultMode.COMPACT`. For search tools, compact mode 
 | Tool | Default `result_limit` |
 | --- | ---: |
 | `web_search`, `maps_search`, `videos_search`, `flights_search` | `10` |
-| `scholar_search`, `forums_search`, `jobs_search`, `place_reviews` | `10` |
-| `youtube_transcript` | `None` (all segments) |
 | `news_search` | `20` |
 | `images_search` | `50` |
 | `shopping_search` | `60` |
 | `hotels_search` | `20` |
 | `travel_explore_search` | `50` |
+| `scholar_search`, `forums_search`, `jobs_search`, `place_reviews` | `10` |
+| `youtube_transcript` | `None` (all segments; language options are not limited) |
 
 | Tool | Compact result families |
 | --- | --- |
@@ -167,20 +166,18 @@ All tools default to `SearchResultMode.COMPACT`. For search tools, compact mode 
 | `web_search` with Bing | `answer_box`, `knowledge_graph`, `copilot_answer`, `organic_results` |
 | `web_search` with Yahoo | `answer_box`, `knowledge_graph`, `organic_results` |
 | `web_search` with DuckDuckGo | `knowledge_graph`, `organic_results` |
-| `web_search` with Brave, Search Index, DuckDuckGo Light or Startpage | `organic_results`; Brave also keeps `related_questions` |
-| `news_search` | `organic_results` for Bing, `news_results` elsewhere; Google News Light also keeps `top_stories` |
-| `scholar_search` | `organic_results` for Google Scholar, `publication_results` for Search Index |
-| `forums_search` | `organic_results` |
-| `jobs_search` | `organic_results` for Upwork, `jobs_results` elsewhere |
+| `news_search` | `news_results` |
+| `scholar_search`, `forums_search` | `organic_results` |
+| `jobs_search` | `jobs_results` |
 | `ai_search` | `text_blocks` or the Markdown answer, plus available `references` |
-| `maps_search` | `local_results`; exact-place responses use `place_results` |
-| `place_details` | `place_result` for Tripadvisor, `place_results` elsewhere |
+| `place_details` | `place_results` |
 | `place_reviews` | `reviews` |
-| `images_search` | `images_results` |
-| `shopping_search` | `shopping_results` for Google, Bing and DuckDuckGo; `categorized_shopping_results` on Google Shopping Light; `organic_results` elsewhere |
-| `product_details` | `product_result` for Walmart, `product_results` elsewhere, plus available marketplace details |
-| `videos_search` | `video_results`; Bing and YouTube also keep `shorts_results`; YouTube keeps `channel_results`, `playlist_results`, `movie_results`, `category_results` |
+| `product_details` | `product_results` |
 | `youtube_transcript` | `transcript`, `available_transcripts` |
+| `maps_search` | `local_results`; exact-place responses use `place_results` |
+| `images_search` | `images_results` |
+| `shopping_search` | `shopping_results` for Google Shopping; `organic_results` for Amazon, Walmart, and eBay |
+| `videos_search` | `video_results`, `shorts_results`, `channel_results`, `playlist_results`, `movie_results`, `category_results` |
 | `hotels_search` | `properties` |
 | `flights_search` | `best_flights`, `other_flights` |
 | `travel_explore_search` | `destinations` |
@@ -215,11 +212,10 @@ own tool response and unexpectedly consume more context.
 
 See [Manage LLM context](managing_llm_context.html) for examples using compact, full, limited, and unlimited responses.
 
-## Restrict engines
+## Restrict web and shopping engines
 
-Web, news, images, videos, shopping, scholarly, jobs and AI searches, plus
-product details, place details and reviews, expose an optional `engine` field.
-The constructor defines the exact enum in the generated schema:
+Only `web_search` and `shopping_search` expose an `engine` choice to the model.
+Their constructor options define the exact enum in the generated schema:
 
 ```python
 from serpapi_search_tools import WebSearchEngine, web_search
@@ -230,9 +226,9 @@ tool = web_search(
 )
 ```
 
-`web_search` prefers `google_light` and `shopping_search` prefers `google_shopping`.
-If the preferred engine is excluded and no default is set, the first allowed
-engine becomes the default. Each call uses just one engine.
+`web_search` supports five general web engines and prefers `google_light`.
+`shopping_search` supports four commerce engines and prefers
+`google_shopping`. Fixed-engine tools do not show the model an engine field.
 
 ## Use `default_params` safely
 
@@ -242,7 +238,6 @@ These values are controlled by your Python application:
 from serpapi_search_tools import images_search
 
 safe_us_images = images_search(
-    allowed_engines=["google_images"],
     default_params={"safe": "active", "hl": "en", "gl": "us"},
 )
 ```
@@ -256,22 +251,9 @@ transport parameters are reserved and rejected in `default_params`:
 - `engine`
 - `output`
 
-Use `default_params` for shared settings. `engine_params` overrides those
-settings for one allowed engine only. The same reserved keys are rejected in
-both mappings. Typed inputs override engine-specific values.
-
-```python
-from serpapi_search_tools import news_search
-
-news = news_search(
-    provider="function",
-    allowed_engines=["google_news", "bing_news"],
-    engine_params={"google_news": {"hl": "en", "gl": "us"}, "bing_news": {"cc": "us"}},
-)
-print(news(query="battery recycling", engine="bing_news"))
-```
-
-For multiple configurations of the same engine, use separate named tools:
+A multi-engine tool sends the same defaults to every allowed engine. Parameter
+names and valid values often differ, so use only shared defaults or create
+separate tool instances with clear names:
 
 ```python
 from serpapi_search_tools import web_search

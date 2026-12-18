@@ -51,7 +51,6 @@ is a useful starting point.”
 
 ```python
 video_search = videos_search(
-    allowed_engines=["youtube"],
     default_params={"hl": "en", "gl": "us"},
     include_examples=False,
 )

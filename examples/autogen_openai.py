@@ -51,7 +51,6 @@ async def main() -> None:
             tools=[
                 news_search(
                     provider="autogen",
-                    allowed_engines=["google_news"],
                     default_params={"hl": "en", "gl": "us"},
                     result_limit=3,
                 ),

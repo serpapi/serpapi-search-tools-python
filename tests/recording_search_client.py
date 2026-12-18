@@ -13,8 +13,13 @@ class RecordingSearchClient:
         call = dict(params)
         self.calls.append(call)
         primary_key = {
+            "google_ai_mode": "text_blocks",
+            "google_jobs": "jobs_results",
+            "google_maps_reviews": "reviews",
+            "google_product": "product_results",
+            "youtube_video_transcript": "transcript",
             "google_news": "news_results",
-            "google_maps": "local_results",
+            "google_maps": "place_results" if "place_id" in call else "local_results",
             "google_images": "images_results",
             "google_shopping": "shopping_results",
             "youtube": "video_results",
@@ -23,16 +28,7 @@ class RecordingSearchClient:
             "google_travel_explore": "destinations",
         }.get(str(call["engine"]), "organic_results")
         if call.get("output") == "md":
-            heading = {
-                "news_results": "News Results",
-                "local_results": "Local Results",
-                "images_results": "Images Results",
-                "shopping_results": "Shopping Results",
-                "video_results": "Video Results",
-                "properties": "Properties",
-                "best_flights": "Best Flights",
-                "destinations": "Destinations",
-            }.get(primary_key, "Organic Results")
+            heading = primary_key.replace("_", " ").title()
             return (
                 "---\nsearch_metadata:\n  status: Success\n---\n\n"
                 f"## {heading}\n\n"

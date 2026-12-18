@@ -20,46 +20,15 @@ from tests.test_query_tools import FailIfCalledClient
             "organic_results",
         ),
         (
-            "scholar_search",
-            "search_index",
-            {"query": "x", "year_to": 2025},
-            {"q": "x", "type": "publication", "as_yhi": 2025},
-            "publication_results",
-        ),
-        (
             "jobs_search",
             "google_jobs",
             {"query": "x", "location": "Austin"},
             {"q": "x", "location": "Austin"},
             "jobs_results",
         ),
-        (
-            "jobs_search",
-            "indeed_jobs",
-            {"query": "x", "location": "Remote"},
-            {"q": "x", "l": "Remote"},
-            "jobs_results",
-        ),
-        (
-            "jobs_search",
-            "glassdoor_jobs",
-            {"query": "x", "location": "London"},
-            {"q": "x", "location": "London"},
-            "jobs_results",
-        ),
-        ("jobs_search", "upwork_jobs", {"query": "x"}, {"q": "x"}, "organic_results"),
+        ("jobs_search", "google_jobs", {"query": "x"}, {"q": "x"}, "jobs_results"),
         ("place_details", "google_maps", {"place_id": "X"}, {"place_id": "X"}, "place_results"),
-        ("place_details", "yelp_place", {"place_id": "X"}, {"place_id": "X"}, "place_results"),
-        (
-            "place_details",
-            "tripadvisor_place",
-            {"place_id": "X"},
-            {"place_id": "X"},
-            "place_result",
-        ),
         ("place_reviews", "google_maps_reviews", {"place_id": "X"}, {"place_id": "X"}, "reviews"),
-        ("place_reviews", "yelp_reviews", {"place_id": "X"}, {"place_id": "X"}, "reviews"),
-        ("place_reviews", "tripadvisor_reviews", {"place_id": "X"}, {"place_id": "X"}, "reviews"),
         (
             "product_details",
             "google_product",
@@ -70,27 +39,6 @@ from tests.test_query_tools import FailIfCalledClient
         (
             "product_details",
             "google_product",
-            {"product_id": "1"},
-            {"product_id": "1"},
-            "product_results",
-        ),
-        (
-            "product_details",
-            "amazon_product",
-            {"product_id": "B000123456"},
-            {"asin": "B000123456"},
-            "product_results",
-        ),
-        (
-            "product_details",
-            "walmart_product",
-            {"product_id": "1"},
-            {"product_id": "1"},
-            "product_result",
-        ),
-        (
-            "product_details",
-            "ebay_product",
             {"product_id": "1"},
             {"product_id": "1"},
             "product_results",
@@ -100,10 +48,8 @@ from tests.test_query_tools import FailIfCalledClient
 @pytest.mark.parametrize("mode", ["compact", "full"])
 @pytest.mark.parametrize("fmt", ["markdown", "json"])
 def test_tool_routes_and_preserves_primary_output(name, engine, args, native, section, mode, fmt):
-    opts = {} if name == "forums_search" else {"allowed_engines": [engine]}
     many = name.endswith("_search") or name == "place_reviews"
-    if many:
-        opts["result_limit"] = 1
+    opts = {"result_limit": 1} if many else {}
     if fmt == "markdown":
         heading = section.replace("_", " ").title()
         body = "| Title |\n| --- |\n| first |\n| last |" if many else "first"
@@ -121,38 +67,94 @@ def test_tool_routes_and_preserves_primary_output(name, engine, args, native, se
     assert client.calls == [expected]
     assert "first" in result and "last" not in result
     assert ("extra" in result) == (mode == "full")
-    if opts.get("allowed_engines"):
-        assert inspect.signature(tool).parameters["engine"].default.value == engine
-        with pytest.raises(ValueError, match="not allowed"):
-            tool(**args, engine="other")
-        assert len(client.calls) == 1
+    assert "engine" not in inspect.signature(tool).parameters
+
+
+@pytest.mark.parametrize("mode", ["compact", "full"])
+@pytest.mark.parametrize("separator", ["\r", "\n", "\r\n"])
+def test_multiline_job_descriptions_do_not_bypass_result_limit(mode, separator):
+    body = (
+        "## Jobs Results\n\n"
+        "| Title | Description | Location |\n| --- | --- | --- |\n"
+        "| Engineer \\| Tools | First line\n\n## Requirements\nMore details | Austin |\n"
+        "| Designer | Another role | Dallas |\n\n"
+        "### Highlights\n\n| Type | Benefit |\n| --- | --- |\n| Health | Dental |\n"
+        "| Time | Flex |\n\n## Other\n\nextra\n"
+    )
+    client = MarkdownClient(body.replace("\n", separator))
+    tool = tools.jobs_search(provider="function", client=client, mode=mode, result_limit=1)
+    result = tool(query="tools")
+    assert "Engineer" in result and "## Requirements More details | Austin |" in result
+    assert "Designer" not in result and "Dallas" not in result
+    assert "| Type | Benefit |\n| --- | --- |\n| Health | Dental |\n| Time | Flex |" in result
+    assert ("extra" in result) == (mode == "full")
+
+
+def test_literal_backslash_at_cell_end_does_not_join_separate_jobs():
+    body = (
+        "## Jobs Results\n\n| Title | Location |\n| --- | --- |\n"
+        "| Path C:\\\\| Austin |\n| Designer | Dallas |\n"
+    )
+    tool = tools.jobs_search(provider="function", client=MarkdownClient(body), result_limit=1)
+    result = tool(query="tools")
+    assert "Austin" in result and "Dallas" not in result
 
 
 @pytest.mark.parametrize(
-    "engine", ["google_ai_mode", "brave_ai_mode", "bing_copilot", "duck_ai", "google_gemini"]
+    ("factory", "args", "heading"),
+    [
+        (tools.place_reviews, {"place_id": "X"}, "Reviews"),
+        (tools.scholar_search, {"query": "x"}, "Organic Results"),
+        (tools.forums_search, {"query": "x"}, "Organic Results"),
+    ],
 )
-def test_ai_preserves_all_referenced_sources_and_freeform_markdown(engine):
+def test_wrapped_text_after_limit_does_not_leak_remaining_results(factory, args, heading):
+    client = MarkdownClient(
+        f"## {heading}\n\n| Name | Text |\n| --- | --- |\n"
+        "| First | Kept |\n| Second | Line one\nLine two |\n| Third | Extra |\n"
+    )
+    result = factory(provider="function", client=client, result_limit=1)(**args)
+    assert "First" in result and "Second" not in result and "Third" not in result
+
+
+@pytest.mark.parametrize("mode", ["compact", "full"])
+def test_markdown_transcript_limits_wrapped_segments_but_not_languages(mode):
+    client = MarkdownClient(
+        "## Transcript\n\n| Time | Text |\n| --- | --- |\n"
+        "| 0 | Hello\nworld |\n| 1 | Omitted |\n\n"
+        "## Available Transcripts\n\n| Language |\n| --- |\n| English |\n| Spanish |\n"
+        "\n## Other\n\nextra\n"
+    )
+    tool = tools.youtube_transcript(provider="function", client=client, mode=mode, result_limit=1)
+    result = tool(video_id="aircAruvnKk")
+    assert client.calls == [
+        {"engine": "youtube_video_transcript", "v": "aircAruvnKk", "output": "md"}
+    ]
+    assert "Hello world" in result and "Omitted" not in result
+    assert "English" in result and "Spanish" in result
+    assert ("extra" in result) == (mode == "full")
+
+
+def test_ai_preserves_all_referenced_sources_and_freeform_markdown():
     answer = {"text_blocks": [{"text": "See [12]"}], "references": list(range(13))}
     client = JsonClient(
         {**answer, "markdown": "See [12]", "search_metadata": {"status": "Success"}}
     )
     tool = tools.ai_search(provider="function", client=client, response_format="json")
-    assert json.loads(tool(query="explain", engine=engine)) == answer
-    assert client.calls == [{"q": "explain", "engine": engine}]
+    assert json.loads(tool(query="explain")) == answer
+    assert client.calls == [{"q": "explain", "engine": "google_ai_mode"}]
+    assert "engine" not in inspect.signature(tool).parameters
     body = "An answer [1].\n\n## References\n\n[1] https://example.com\n"
     md = tools.ai_search(provider="function", client=MarkdownClient("---\na: b\n---\n" + body))
-    assert md(query="explain", engine=engine) == body
+    assert md(query="explain") == body
 
 
-@pytest.mark.parametrize(
-    ("engine", "field"),
-    [("google_ai_mode", "reconstructed_markdown"), ("brave_ai_mode", "markdown")],
-)
-def test_ai_preserves_markdown_answer_when_structured_blocks_are_missing(engine, field):
+@pytest.mark.parametrize("field", ["markdown", "reconstructed_markdown"])
+def test_ai_preserves_markdown_answer_when_structured_blocks_are_missing(field):
     answer = {field: "See [1].", "references": [{"title": "Source"}]}
     client = JsonClient({**answer, "search_metadata": {"status": "Success"}})
     tool = tools.ai_search(provider="function", client=client, response_format="json")
-    assert json.loads(tool(query="explain", engine=engine)) == answer
+    assert json.loads(tool(query="explain")) == answer
 
 
 @pytest.mark.parametrize(
@@ -163,6 +165,7 @@ def test_ai_preserves_markdown_answer_when_structured_blocks_are_missing(engine,
         "https://www.youtube.com/watch?v=aircAruvnKk&list=123",
         "https://m.youtube.com/shorts/aircAruvnKk",
         "https://youtube.com/embed/aircAruvnKk",
+        "https://www.youtube-nocookie.com/embed/aircAruvnKk",
     ],
 )
 def test_transcript_extracts_id_and_preserves_language_options(value):
@@ -187,8 +190,7 @@ def test_transcript_extracts_id_and_preserves_language_options(value):
         ("scholar_search", {"query": "x", "year_from": True}, "year"),
         ("scholar_search", {"query": "x", "year_to": 99}, "year"),
         ("jobs_search", {"query": "x", "location": " "}, "location"),
-        ("jobs_search", {"query": "x", "location": "Paris", "engine": "upwork_jobs"}, "location"),
-        ("ai_search", {"query": "é" * 667, "engine": "bing_copilot"}, "4000"),
+        ("ai_search", {"query": " "}, "query"),
         ("forums_search", {"query": " "}, "query"),
         (
             "youtube_transcript",
@@ -199,7 +201,7 @@ def test_transcript_extracts_id_and_preserves_language_options(value):
         ("youtube_transcript", {"video_id": "aircAruvnKk", "language_code": " "}, "language_code"),
         ("product_details", {}, "product_id"),
         ("product_details", {"product_id": "1", "page_token": "t"}, "page_token"),
-        ("product_details", {"page_token": "x", "engine": "ebay_product"}, "page_token"),
+        ("product_details", {"page_token": " "}, "page_token"),
         ("place_details", {"place_id": ""}, "place_id"),
         ("place_reviews", {"place_id": " "}, "place_id"),
     ],
@@ -211,40 +213,37 @@ def test_invalid_arguments_do_not_charge_a_search(name, args, message):
 
 
 @pytest.mark.parametrize(
-    ("factory", "engine", "filters", "args", "message"),
+    ("factory", "filters", "args", "message"),
     [
-        (tools.scholar_search, "google_scholar", {"cluster": "1"}, {"query": "x"}, "cluster"),
-        (tools.jobs_search, "google_jobs", {"uule": "X"}, {"query": "x", "location": "LA"}, "uule"),
+        (tools.scholar_search, {"cluster": "1"}, {"query": "x"}, "cluster"),
+        (tools.jobs_search, {"uule": "X"}, {"query": "x", "location": "LA"}, "uule"),
+        (tools.ai_search, {"location": "LA", "uule": "X"}, {"query": "x"}, "uule"),
+        (tools.forums_search, {"location": "LA", "uule": "X"}, {"query": "x"}, "uule"),
         (
             tools.product_details,
-            "google_product",
             {"page_token": "T"},
             {"product_id": "1"},
             "identifiers",
         ),
-        (tools.place_details, "google_maps", {"q": "x"}, {"place_id": "X"}, "place_id"),
+        (tools.place_details, {"q": "x"}, {"place_id": "X"}, "place_id"),
         (
             tools.place_reviews,
-            "google_maps_reviews",
             {"data_id": "D"},
             {"place_id": "X"},
             "data_id",
         ),
         (
             tools.place_reviews,
-            "google_maps_reviews",
             {"topic_id": "T", "query": "x"},
             {"place_id": "X"},
             "topic_id",
         ),
     ],
 )
-def test_conflicting_engine_filters_fail_before_search(factory, engine, filters, args, message):
-    tool = factory(
-        provider="function", client=FailIfCalledClient(), engine_params={engine: filters}
-    )
+def test_conflicting_engine_filters_fail_before_search(factory, filters, args, message):
+    tool = factory(provider="function", client=FailIfCalledClient(), default_params=filters)
     with pytest.raises(ValueError, match=message):
-        tool(**args, engine=engine)
+        tool(**args)
 
 
 def test_scholar_checks_merged_year_bounds_and_keeps_server_filters():
@@ -253,7 +252,7 @@ def test_scholar_checks_merged_year_bounds_and_keeps_server_filters():
         provider="function",
         client=client,
         response_format="json",
-        engine_params={"google_scholar": {"as_ylo": 2021}},
+        default_params={"as_ylo": 2021},
     )
     with pytest.raises(ValueError, match="year"):
         tool(query="coffee", year_to=2020)

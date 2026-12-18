@@ -4,7 +4,7 @@
 [![Python versions](https://img.shields.io/pypi/pyversions/serpapi-search-tools.svg?v=1)](https://pypi.org/project/serpapi-search-tools/)
 [![License: MIT](https://img.shields.io/pypi/l/serpapi-search-tools.svg?v=1)](https://github.com/serpapi/serpapi-search-tools-python/blob/main/LICENSE)
 
-Give Python AI agents live search, academic research, job listings, AI answers, video transcripts, product and place details, and travel tools.
+Give Python AI agents live web, news, maps, image, shopping, video, hotel, and flight search with easy-to-use, customizable tools.
 
 [Read the full documentation](https://serpapi.github.io/serpapi-search-tools-python/) for guides, SDK examples, recipes, and the API reference.
 
@@ -144,23 +144,23 @@ Browse the [runnable examples](https://github.com/serpapi/serpapi-search-tools-p
 
 | Constructor             | SerpApi engine(s)                                       | Required search inputs                        |
 |-------------------------|---------------------------------------------------------|-----------------------------------------------|
-| `web_search` | `google_light`, `google`, `bing`, `yahoo`, `duckduckgo`, `brave`, `search_index`, `duckduckgo_light`, `startpage` | `query` |
+| `web_search`            | `google`, `google_light`, `bing`, `yahoo`, `duckduckgo` | `query`                                       |
 | `web_map`               | `extract` (map site URLs)                               | `url`                                         |
 | `web_crawl`             | `extract` (read linked pages)                           | `url`                                         |
 | `web_fetch`           | `extract`                                               | `url`                                         |
-| `news_search` | `google_news`, `google_news_light`, `bing_news`, `brave_news`, `duckduckgo_news` | `query` |
-| `scholar_search` | `google_scholar`, `search_index` (publications) | `query` |
-| `forums_search` | `google_forums` | `query` |
-| `jobs_search` | `google_jobs`, `indeed_jobs`, `glassdoor_jobs`, `upwork_jobs` | `query` |
-| `ai_search` | `google_ai_mode`, `brave_ai_mode`, `bing_copilot`, `duck_ai`, `google_gemini` | `query` |
+| `news_search`           | `google_news`                                           | `query`                                       |
+| `scholar_search`        | `google_scholar`                                        | `query`                                       |
+| `forums_search`         | `google_forums`                                         | `query`                                       |
+| `jobs_search`           | `google_jobs`                                           | `query`                                       |
+| `ai_search`             | `google_ai_mode`                                        | `query`                                       |
 | `maps_search`           | `google_maps`                                           | `query`                                       |
-| `place_details` | `google_maps`, `yelp_place`, `tripadvisor_place` | `place_id` |
-| `place_reviews` | `google_maps_reviews`, `yelp_reviews`, `tripadvisor_reviews` | `place_id` |
-| `images_search` | `google_images`, `google_images_light`, `bing_images`, `brave_images`, `duckduckgo_images` | `query` |
-| `shopping_search` | `google_shopping`, `amazon`, `walmart`, `ebay`, `google_shopping_light`, `bing_shopping`, `duckduckgo_shopping`, `target`, `best_buy` | `query` |
-| `product_details` | `google_product`, `amazon_product`, `walmart_product`, `ebay_product` | `product_id` or Google `page_token` |
-| `videos_search` | `youtube`, `google_videos`, `google_videos_light`, `bing_videos`, `brave_videos` | `query` |
-| `youtube_transcript` | `youtube_video_transcript` | `video_id` (ID or URL) |
+| `place_details`         | `google_maps`                                           | `place_id`                                    |
+| `place_reviews`         | `google_maps_reviews`                                   | `place_id`                                    |
+| `images_search`         | `google_images`                                         | `query`                                       |
+| `shopping_search`       | `google_shopping`, `amazon`, `walmart`, `ebay`          | `query`                                       |
+| `product_details`       | `google_product`                                        | `product_id` or `page_token`                  |
+| `videos_search`         | `youtube`                                               | `query`                                       |
+| `youtube_transcript`    | `youtube_video_transcript`                              | `video_id` (ID or URL)                        |
 | `hotels_search`         | `google_hotels`                                         | `query`, `check_in_date`, `check_out_date`    |
 | `flights_search`        | `google_flights`                                        | `departure_id`, `arrival_id`, `outbound_date` |
 | `travel_explore_search` | `google_travel_explore`                                 | `departure_id`                                |
@@ -213,9 +213,9 @@ tools = [
 ]
 ```
 
-`news_search` defaults to Google News. `maps_search` searches Google Maps and accepts optional `location`, `zoom` (`3` through `30`), and `nearby` fields. Use `nearby=True` for “near me” intent with a separate `location`; leave it false when the query already names a city or area. Pass a Google Maps `place_id` to `place_details` or `place_reviews` for a separate lookup.
+`news_search` supports keyword searches in Google News. `maps_search` searches Google Maps and accepts optional `location`, `zoom` (`3` through `30`), and `nearby` fields. Use `nearby=True` for “near me” intent with a separate `location`; leave it false when the query already names a city or area. Pass a Google Maps `place_id` to `place_details` or `place_reviews` for a separate lookup.
 
-`images_search` returns images and their source pages. `videos_search` defaults to YouTube; pass a YouTube video URL to `youtube_transcript` for timestamped text.
+`images_search` returns images and their source pages. `videos_search` searches YouTube videos, Shorts, channels, playlists, movies, and categories.
 
 ### Research and follow-ups
 
@@ -224,10 +224,10 @@ from serpapi_search_tools import ai_search, forums_search, jobs_search, scholar_
 
 research = [scholar_search(), forums_search(), jobs_search(), ai_search()]
 papers = scholar_search(provider="function", result_limit=3)
-print(papers(query="battery recycling", year_from=2020, engine="search_index"))
+print(papers(query="battery recycling", year_from=2020))
 ```
 
-Each tool call selects one engine. Search Index is in preview. AI answers may not have citations; verify claims against the original sources. See the [direct example](examples/direct_research.py) for product, place and video follow-ups.
+These tools each use one source. Google AI Mode may not provide references; verify claims against the original sources. The [direct example](examples/direct_research.py) also shows how to read a YouTube transcript, inspect a Google Shopping product, and get details and reviews for a Google Maps result.
 
 ### Shopping
 
@@ -278,7 +278,7 @@ Every constructor accepts:
 
 List searches, reviews and transcripts accept `result_limit` in either mode. Set it to `None` to keep all results. AI answers and individual place and product details stay intact. For `web_crawl`, use `default_params={"max_pages": 3}` to bound the number of pages fetched.
 
-Multi-engine tools accept `allowed_engines`, `default_engine` and `engine_params`. The tool offers only the engine values you configure.
+`web_search` and `shopping_search` also accept `allowed_engines` and `default_engine`. The tool offers only the engine values you configure.
 
 Use `default_params` for documented SerpApi settings that should stay under your application's control, such as locale, currency, safe search, or pagination. Use `result_limit` on search tools to control how many results they return. The agent continues to supply only the inputs described by its search tool.
 
@@ -293,15 +293,12 @@ structured_web_search = web_search(
 ```
 
 ```python
-from serpapi_search_tools import news_search
-
 tool = news_search(
-    allowed_engines=["google_news", "bing_news"],
-    engine_params={"google_news": {"hl": "en", "gl": "us"}, "bing_news": {"cc": "us"}},
+    default_params={"hl": "en", "gl": "us"},
 )
 ```
 
-Use `default_params` for settings shared by every allowed engine. The selected engine's `engine_params` override shared values, then typed inputs take precedence. Both mappings reject `api_key`, `async`, `engine`, and `output`. Known conflicts, such as Google News keyword searches with a topic token, fail before the request.
+Typed tool inputs override matching values in `default_params`, and the constructor always controls `engine`. The package rejects known incompatible combinations, such as a Google News query with a topic token, an Amazon keyword search with `node`, or flight airline include and exclude filters. A multi-engine tool sends the same defaults to every allowed engine, so use parameters shared by those engines or create separate tool instances. Reserved keys (`api_key`, `async`, `engine`, and `output`) are rejected in `default_params`; use the constructor options above instead.
 
 Read [Manage LLM context](https://serpapi.github.io/serpapi-search-tools-python/user-guide/managing_llm_context.html) for compact and full response behavior, default result limits, and unlimited responses.
 
@@ -311,10 +308,8 @@ The search runtime raises `SerpApiSearchError` for SerpApi and transport failure
 
 ## Engine API references
 
-The [tool chooser](https://serpapi.github.io/serpapi-search-tools-python/user-guide/search_tools.html) links to each tool's guide and its full set of engine references.
-
 <details>
-<summary>Show common SerpApi engine references</summary>
+<summary>Show supported SerpApi engines</summary>
 
 - [Google Search](https://serpapi.com/search-api)
 - [Google Light](https://serpapi.com/google-light-api)
@@ -322,13 +317,20 @@ The [tool chooser](https://serpapi.github.io/serpapi-search-tools-python/user-gu
 - [Yahoo](https://serpapi.com/yahoo-search-api)
 - [DuckDuckGo](https://serpapi.com/duckduckgo-search-api)
 - [Google News](https://serpapi.com/google-news-api)
+- [Google Scholar](https://serpapi.com/google-scholar-api)
+- [Google Forums](https://serpapi.com/google-forums-api)
+- [Google Jobs](https://serpapi.com/google-jobs-api)
+- [Google AI Mode](https://serpapi.com/google-ai-mode-api)
 - [Google Maps](https://serpapi.com/google-maps-api)
+- [Google Maps Reviews](https://serpapi.com/google-maps-reviews-api)
 - [Google Images](https://serpapi.com/google-images-api)
 - [Google Shopping](https://serpapi.com/google-shopping-api)
+- [Google Product](https://serpapi.com/google-product-api)
 - [Amazon](https://serpapi.com/amazon-search-api)
 - [Walmart](https://serpapi.com/walmart-search-api)
 - [eBay](https://serpapi.com/ebay-search-api)
 - [YouTube](https://serpapi.com/youtube-search-api)
+- [YouTube Video Transcript](https://serpapi.com/youtube-video-transcript)
 - [Google Hotels](https://serpapi.com/google-hotels-api)
 - [Google Flights](https://serpapi.com/google-flights-api)
 - [Google Travel Explore](https://serpapi.com/google-travel-explore-api)

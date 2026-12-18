@@ -11,23 +11,23 @@ provide the required information.
 
 | If your agent needs to... | Use | SerpApi engine(s) | Required inputs |
 | --- | --- | --- | --- |
-| Research general websites | [`web_search`](web_search.html) | Google, Bing, Yahoo, DuckDuckGo, Brave, Search Index, Startpage | `query` |
+| Research general websites | [`web_search`](web_search.html) | `google`, `google_light`, `bing`, `yahoo`, `duckduckgo` | `query` |
 | Discover URLs on a website | [`web_map`](web_map.html) | `extract` (map) | `url` |
 | Read multiple pages on a website | [`web_crawl`](web_crawl.html) | `extract` (crawl) | `url` |
 | Read a public page | [`web_fetch`](web_fetch.html) | `extract` | `url` |
-| Find current reporting | [`news_search`](news_search.html) | Google News, Google News Light, Bing, Brave, DuckDuckGo | `query` |
-| Find publications | [`scholar_search`](scholar_search.html) | Google Scholar, Search Index | `query` |
-| Find community discussions | [`forums_search`](forums_search.html) | Google Forums | `query` |
-| Find job listings | [`jobs_search`](jobs_search.html) | Google Jobs, Indeed, Glassdoor, Upwork | `query` |
-| Inspect AI answers and references | [`ai_search`](ai_search.html) | Google AI Mode, Brave AI Mode, Bing Copilot, Duck AI, Gemini | `query` |
+| Find current reporting | [`news_search`](news_search.html) | `google_news` | `query` |
+| Find publications | [`scholar_search`](scholar_search.html) | `google_scholar` | `query` |
+| Find community discussions | [`forums_search`](forums_search.html) | `google_forums` | `query` |
+| Find job listings | [`jobs_search`](jobs_search.html) | `google_jobs` | `query` |
+| Inspect AI answers and references | [`ai_search`](ai_search.html) | `google_ai_mode` | `query` |
 | Discover places or businesses | [`maps_search`](maps_search.html) | `google_maps` | `query` |
-| Inspect one place | [`place_details`](place_details.html) | Google Maps, Yelp, Tripadvisor | `place_id` |
-| Read customer reviews | [`place_reviews`](place_reviews.html) | Google Maps, Yelp, Tripadvisor | `place_id` |
-| Find image URLs and metadata | [`images_search`](images_search.html) | Google Images, Google Images Light, Bing, Brave, DuckDuckGo | `query` |
-| Compare products and sellers | [`shopping_search`](shopping_search.html) | Google Shopping, Google Shopping Light, Amazon, Walmart, eBay, Bing, DuckDuckGo, Target, Best Buy | `query` |
-| Inspect one product | [`product_details`](product_details.html) | Google Product, Amazon, Walmart, eBay | `product_id` or Google `page_token` |
-| Find videos | [`videos_search`](videos_search.html) | YouTube, Google Videos, Google Videos Light, Bing, Brave | `query` |
-| Read timestamped captions | [`youtube_transcript`](youtube_transcript.html) | YouTube Video Transcript | `video_id` |
+| Inspect one place | [`place_details`](place_details.html) | `google_maps` | `place_id` |
+| Read customer reviews | [`place_reviews`](place_reviews.html) | `google_maps_reviews` | `place_id` |
+| Find image URLs and metadata | [`images_search`](images_search.html) | `google_images` | `query` |
+| Compare products and sellers | [`shopping_search`](shopping_search.html) | `google_shopping`, `amazon`, `walmart`, `ebay` | `query` |
+| Inspect one Google Shopping product | [`product_details`](product_details.html) | `google_product` | `product_id` or `page_token` |
+| Find YouTube content | [`videos_search`](videos_search.html) | `youtube` | `query` |
+| Read timestamped captions | [`youtube_transcript`](youtube_transcript.html) | `youtube_video_transcript` | `video_id` |
 | Search properties and rates | [`hotels_search`](hotels_search.html) | `google_hotels` | `query`, `check_in_date`, `check_out_date` |
 | Search a known flight route | [`flights_search`](flights_search.html) | `google_flights` | `departure_id`, `arrival_id`, `outbound_date` |
 | Explore possible destinations | [`travel_explore_search`](travel_explore_search.html) | `google_travel_explore` | `departure_id` |

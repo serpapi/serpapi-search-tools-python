@@ -41,10 +41,6 @@ def test_web_engine_catalog_contains_only_general_web_indexes() -> None:
         "bing",
         "yahoo",
         "duckduckgo",
-        "brave",
-        "search_index",
-        "duckduckgo_light",
-        "startpage",
     ]
 
 
@@ -54,11 +50,6 @@ def test_shopping_engine_catalog_contains_only_product_searches() -> None:
         "amazon",
         "walmart",
         "ebay",
-        "google_shopping_light",
-        "bing_shopping",
-        "duckduckgo_shopping",
-        "target",
-        "best_buy",
     ]
 
 
@@ -152,6 +143,10 @@ def test_multi_engine_tool_honors_custom_default_and_rejects_invalid_default() -
 
 
 def test_vertical_engine_boundaries_fail_before_calling_client() -> None:
+    with pytest.raises(ValueError, match=r"google_scholar.*scholar_search"):
+        web_search(provider="function", allowed_engines=["google_scholar"])
+    with pytest.raises(ValueError, match=r"google_product.*product_details"):
+        shopping_search(provider="function", allowed_engines=["google_product"])
     with pytest.raises(ValueError, match=r"google_news.*news_search"):
         web_search(
             provider="function",
@@ -174,96 +169,14 @@ def test_vertical_engine_boundaries_fail_before_calling_client() -> None:
         (videos_search, {"engine": "youtube", "search_query": "coffee"}),
     ],
 )
-def test_query_tools_preserve_existing_defaults(factory, expected) -> None:
+def test_fixed_query_tools_set_engine_and_native_query(factory, expected) -> None:
     client = FakeClient()
     tool = factory(provider="function", client=client)
 
     tool(query="coffee")
 
     assert client.calls == [expected]
-    assert inspect.signature(tool).parameters["engine"].default == expected["engine"]
-
-
-@pytest.mark.parametrize(
-    ("factory", "engines", "key"),
-    [
-        (web_search, "brave search_index duckduckgo_light startpage", "organic_results"),
-        (news_search, "google_news_light brave_news duckduckgo_news", "news_results"),
-        (news_search, "bing_news", "organic_results"),
-        (
-            images_search,
-            "google_images_light bing_images brave_images duckduckgo_images",
-            "images_results",
-        ),
-        (
-            videos_search,
-            "google_videos google_videos_light bing_videos brave_videos",
-            "video_results",
-        ),
-        (
-            shopping_search,
-            "google_shopping_light bing_shopping duckduckgo_shopping",
-            "shopping_results",
-        ),
-        (shopping_search, "target best_buy", "organic_results"),
-    ],
-)
-@pytest.mark.parametrize("response_format", ["json", "markdown"])
-def test_added_engines_route_and_limit_native_results(factory, engines, key, response_format):
-    from tests.test_markdown_output import JsonClient, MarkdownClient
-
-    heading = key.replace("_", " ").title()
-    for engine in engines.split():
-        if response_format == "json":
-            client = JsonClient({key: [{"title": "first"}, {"title": "last"}], "extra": 1})
-        else:
-            client = MarkdownClient(
-                f"## {heading}\n\n| Title |\n| --- |\n| first |\n| last |\n\n## Other\n\nextra\n"
-            )
-        tool = factory(
-            provider="function",
-            client=client,
-            response_format=response_format,
-            allowed_engines=[engine],
-            result_limit=1,
-        )
-        result = tool(query="coffee")
-        assert "first" in result and "last" not in result and "extra" not in result
-        assert client.calls[0]["engine"] == engine
-        assert client.calls[0]["q"] == "coffee"
-        assert "search_query" not in client.calls[0]
-        assert [e.value for e in inspect.signature(tool).parameters["engine"].annotation] == [
-            engine
-        ]
-
-
-def test_engine_params_are_isolated_and_typed_arguments_take_precedence():
-    client = FakeClient()
-    params = {"youtube": {"sp": "video-filter"}, "bing_videos": {"q": "ignored", "cc": "GB"}}
-    tool = videos_search(
-        provider="function", client=client, default_params={"cc": "US"}, engine_params=params
-    )
-    params["youtube"].clear()
-    tool(query="coffee")
-    tool(query="latte", engine="bing_videos")
-    assert client.calls == [
-        {"engine": "youtube", "cc": "US", "search_query": "coffee", "sp": "video-filter"},
-        {"engine": "bing_videos", "cc": "GB", "q": "latte"},
-    ]
-
-
-@pytest.mark.parametrize("params", [{"google_news": {"api_key": "bad"}}, {"youtube": {}}])
-def test_engine_params_reject_reserved_options_and_disallowed_sources(params):
-    with pytest.raises(ValueError):
-        news_search(provider="function", allowed_engines=["google_news"], engine_params=params)
-
-
-def test_web_search_does_not_cross_into_publication_search():
-    tool = web_search(
-        provider="function", default_params={"type": "publication"}, client=FailIfCalledClient()
-    )
-    with pytest.raises(ValueError, match="web"):
-        tool(query="coffee", engine="search_index")
+    assert "engine" not in inspect.signature(tool).parameters
 
 
 def test_maps_search_adds_search_mode_and_structured_location() -> None:

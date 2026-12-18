@@ -5,7 +5,7 @@ guide-section: Search tools
 
 # Read feedback with `place_reviews`
 
-Use a source-specific `place_id` and optionally `engine`. Compact JSON
+Use a Google Maps `place_id` from [`maps_search`](maps_search.html). Compact JSON
 returns `reviews`, up to ten by default. Set `result_limit=None` to keep
 all reviews returned in the current request.
 
@@ -14,16 +14,12 @@ from serpapi_search_tools import place_reviews
 
 reviews = place_reviews(
     provider="function",
-    engine_params={"google_maps_reviews": {"sort_by": "newestFirst"}},
+    default_params={"sort_by": "newestFirst"},
     result_limit=5,
 )
 print(reviews(place_id="ChIJN1t_tDeuEmsRUsoyG83frY4"))
 ```
 
-- [google_maps_reviews](https://serpapi.com/google-maps-reviews-api) (default)
-  accepts a `place_id` from [`maps_search`](maps_search.html). Do not mix
-  `topic_id` and `query` filters.
-- [yelp_reviews](https://serpapi.com/yelp-reviews-api) needs Yelp's first
-  `place_ids` entry, not the business alias.
-- [tripadvisor_reviews](https://serpapi.com/tripadvisor-reviews-api) needs a
-  Tripadvisor `place_id`.
+The [Google Maps Reviews API](https://serpapi.com/google-maps-reviews-api)
+accepts `topic_id` or `query` as a filter, not both. Do not set `data_id`
+in `default_params` when looking up reviews by `place_id`.

@@ -5,7 +5,7 @@ guide-section: Search tools
 
 # News search with `news_search`
 
-`news_search` searches news by keyword, defaulting to Google News. It gives an agent a
+`news_search` searches Google News in keyword-query mode. It gives an agent a
 clear way to ask for recent reporting without mixing news intent into a general
 web tool.
 
@@ -37,10 +37,8 @@ installed in the environment.
 | --- | --- | --- | --- |
 | `query` | string | yes | The event, organization, person, or topic to find in current news |
 
-The optional `engine` is one of `google_news`, [google_news_light](https://serpapi.com/google-news-light-api),
-[bing_news](https://serpapi.com/bing-news-api), [brave_news](https://serpapi.com/brave-news-api)
-and [duckduckgo_news](https://serpapi.com/duckduckgo-news-api).
-Set `allowed_engines`, `default_engine` and `engine_params` in the constructor.
+The engine is fixed to `google_news`, so the model does not see an `engine`
+field or SerpApi's native `q` name.
 
 ## Configure the tool
 
@@ -50,7 +48,7 @@ Set `allowed_engines`, `default_engine` and `engine_params` in the constructor.
 | `default_params` | `None` | Fix locale, country, or supported query filters |
 | `mode` | `compact` | Return the main news result section; use `SearchResultMode.FULL` to keep supporting sections and all fields on retained results |
 | `response_format` | `markdown` | Return Markdown by default, or use `SearchResultFormat.JSON` for structured fields |
-| `result_limit` | `20` | Maximum items per result list in either mode |
+| `result_limit` | `20` | Maximum `news_results` retained in either mode |
 | `api_key` | `None` | Override `SERPAPI_API_KEY` / `SERPAPI_KEY` |
 | `timeout` | `None` | Set the built-in client timeout |
 | `client` | `None` | Provide a custom search client |
@@ -65,7 +63,6 @@ Keep locale and country decisions in the application:
 from serpapi_search_tools import news_search
 
 us_news = news_search(
-    allowed_engines=["google_news"],
     default_params={"hl": "en", "gl": "us"},
     result_limit=5,
     name="us_news",
@@ -78,8 +75,7 @@ token fields such as `topic_token`, `publication_token`, `section_token`, and
 
 ## What comes back
 
-Both modes return up to `result_limit` articles per list (20 by default).
-Bing uses `organic_results`, other sources use `news_results`. Items
+Both modes return up to `result_limit` `news_results` (20 by default). Items
 commonly include a title, source, date, snippet, thumbnail, and link. Compact
 mode omits metadata and parameters; use `mode=SearchResultMode.FULL` when
 application code needs them, and add `result_limit=None` to keep every result.

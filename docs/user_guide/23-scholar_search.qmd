@@ -15,9 +15,8 @@ papers = scholar_search(provider="function", response_format="json", result_limi
 print(papers(query="battery recycling", year_from=2020, year_to=2025))
 ```
 
-The default [Google Scholar](https://serpapi.com/google-scholar-api) engine
+The [Google Scholar](https://serpapi.com/google-scholar-api) engine
 (`google_scholar`) returns `organic_results`, including publication and citation
-metadata where available. Set `engine="search_index"` to search the
-[Search Index](https://serpapi.com/search-index-api) publication corpus
-(`publication_results`, in preview). Both engines use `as_ylo` and `as_yhi`.
+metadata where available. The bounds map to `as_ylo` and `as_yhi`. The
+`cluster` parameter cannot be combined with a keyword search.
 Use [`web_fetch`](web_fetch.html) separately for publicly accessible articles.

@@ -1,4 +1,4 @@
-# Run: uv run --isolated --no-project --with . --with python-dotenv examples/direct_research.py
+# Run: uv run --isolated --no-project --with . --with python-dotenv examples/direct_research.py papers "battery recycling"  # noqa: E501
 """Run a single research tool or follow a selected search result."""
 
 import argparse
@@ -38,11 +38,13 @@ def main() -> None:
         print(place_reviews(provider="function", result_limit=3)(place_id=place_id))
     elif args.task == "product":
         search = shopping_search(provider="function", response_format="json", result_limit=5)
-        items = json.loads(search(query=args.query, engine="amazon")).get("organic_results", [])
-        asin = next((p["asin"] for p in items if p.get("asin")), None)
-        if not asin:
-            raise SystemExit("No matching Amazon ASIN found.")
-        print(product_details(provider="function")(product_id=asin, engine="amazon_product"))
+        items = json.loads(search(query=args.query, engine="google_shopping")).get(
+            "shopping_results", []
+        )
+        product_id = next((p["product_id"] for p in items if p.get("product_id")), None)
+        if not product_id:
+            raise SystemExit("No matching Google Shopping product ID found.")
+        print(product_details(provider="function")(product_id=str(product_id)))
     elif args.task == "video":
         print(youtube_transcript(provider="function", result_limit=10)(video_id=args.query))
     else:

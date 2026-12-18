@@ -5,8 +5,9 @@ guide-section: Search tools
 
 # Video search with `videos_search`
 
-`videos_search` searches videos across the web. YouTube is the default and
-also returns channels and playlists.
+`videos_search` searches YouTube for videos, channels, and playlists. It gives
+an agent a simple `query` field while the package sends YouTube's native
+`search_query` parameter.
 
 ## When to use it
 
@@ -14,8 +15,8 @@ Use it for tutorials, demonstrations, talks, reviews, interviews, channels, and
 playlists. Choose [`web_search`](web_search.html) when a text source is more
 appropriate.
 
-Pass a YouTube result's link to [`youtube_transcript`](youtube_transcript.html)
-to read captions in a separate call.
+This tool searches YouTube results. It does not fetch a video's transcript or
+the separate video-detail API.
 
 ## Quick example
 
@@ -32,12 +33,8 @@ agent_tools = [tutorial_search]
 | --- | --- | --- | --- |
 | `query` | string | yes | The topic, tutorial, creator, or video to find |
 
-The optional `engine` is one of `youtube`, [google_videos](https://serpapi.com/google-videos-api),
-[google_videos_light](https://serpapi.com/google-videos-light-api),
-[bing_videos](https://serpapi.com/bing-videos-api) and [brave_videos](https://serpapi.com/brave-videos-api).
-The package translates `query` to YouTube's `search_query` or the other engines'
-`q` parameter. Configure `allowed_engines`, `default_engine` and `engine_params`
-on the constructor.
+Use the consistent `query` field shown above. The package translates it to
+YouTube's `search_query` parameter.
 
 ## Configure the tool
 
@@ -45,9 +42,9 @@ on the constructor.
 | --- | --- | --- |
 | `provider` | `"auto"` | Detect one installed SDK or select one explicitly |
 | `default_params` | `None` | Fix locale or supported YouTube search filters |
-| `mode` | `compact` | Return the main video result sections; use `SearchResultMode.FULL` to keep supporting sections and all fields on retained results |
+| `mode` | `compact` | Return the main YouTube result sections; use `SearchResultMode.FULL` to keep supporting sections and all fields on retained results |
 | `response_format` | `markdown` | Return Markdown by default, or use `SearchResultFormat.JSON` for structured fields |
-| `result_limit` | `10` | Maximum entries retained from each supported result list in either mode |
+| `result_limit` | `10` | Maximum entries retained from each supported YouTube result list in either mode |
 | `api_key` | `None` | Override environment key lookup |
 | `timeout` | `None` | Set the built-in client timeout |
 | `client` | `None` | Add caching, logging, tests, or response reduction |
@@ -62,7 +59,6 @@ This example fixes language and country preferences:
 from serpapi_search_tools import videos_search
 
 english_videos = videos_search(
-    allowed_engines=["youtube"],
     default_params={"hl": "en", "gl": "us"},
     name="english_video_search",
 )
@@ -74,10 +70,7 @@ valid token rather than inventing filter fields.
 
 ## What comes back
 
-All sources return `video_results`. Bing and YouTube can include Shorts.
-YouTube also returns channels, playlists, movies, and categories. Both modes
-keep up to 10 items per list by default. Use full mode for supporting sections
-and `result_limit=None` to keep every returned item.
+Both modes apply `result_limit` independently to videos, Shorts, channels, playlists, movies, and categories, keeping up to 10 items in each list by default. Entries commonly include a title, link, thumbnail, channel, duration, views, and publication information. Use full mode when application code needs supporting response sections or additional result fields. Add `result_limit=None` to keep every returned item.
 
 ## Common mistakes
 

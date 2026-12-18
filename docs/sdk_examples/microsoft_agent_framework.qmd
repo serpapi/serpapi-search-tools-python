@@ -59,7 +59,6 @@ important company claims, and cite the original sources.”
 ```python
 current_news = news_search(
     provider="microsoft-agent-framework",
-    allowed_engines=["google_news"],
     default_params={"hl": "en", "gl": "us"},
     result_limit=5,
     include_examples=False,

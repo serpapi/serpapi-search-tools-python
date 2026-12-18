@@ -21,15 +21,6 @@ def test_public_package_exposes_intent_specific_tools_and_semantic_enums() -> No
     package = importlib.import_module("serpapi_search_tools")
 
     assert set(package.__all__) == {
-        "AISearchEngine",
-        "ImagesSearchEngine",
-        "JobsSearchEngine",
-        "NewsSearchEngine",
-        "PlaceDetailsEngine",
-        "PlaceReviewsEngine",
-        "ProductDetailsEngine",
-        "ScholarSearchEngine",
-        "VideosSearchEngine",
         "ShoppingSearchEngine",
         "SearchResultFormat",
         "SearchResultMode",

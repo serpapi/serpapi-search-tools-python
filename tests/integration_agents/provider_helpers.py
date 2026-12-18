@@ -11,15 +11,23 @@ from unittest.mock import patch
 from optional_dependencies import import_optional
 
 from serpapi_search_tools import (
+    ai_search,
     flights_search,
+    forums_search,
     hotels_search,
     images_search,
+    jobs_search,
     maps_search,
     news_search,
+    place_details,
+    place_reviews,
+    product_details,
+    scholar_search,
     shopping_search,
     travel_explore_search,
     videos_search,
     web_search,
+    youtube_transcript,
 )
 
 SUPPORTED_AGENT_PROVIDERS: tuple[str, ...] = (
@@ -218,6 +226,14 @@ def _tools(
     serpapi_api_key: str | None,
 ) -> list[Any]:
     factories = {
+        "ai_search": ai_search,
+        "forums_search": forums_search,
+        "jobs_search": jobs_search,
+        "scholar_search": scholar_search,
+        "product_details": product_details,
+        "place_details": place_details,
+        "place_reviews": place_reviews,
+        "youtube_transcript": youtube_transcript,
         "web_search": web_search,
         "news_search": news_search,
         "maps_search": maps_search,
@@ -316,7 +332,7 @@ def _run_pydantic_ai(
     chat_model = openai_models.OpenAIChatModel(model, provider=provider)
     agent = pydantic_ai.Agent(
         chat_model,
-        instructions="Use the web_search tool when the user asks for search.",
+        instructions="Use the requested search tool.",
         tools=_tools(
             "pydantic-ai",
             tool_names=tool_names,
@@ -757,7 +773,7 @@ def _run_google_adk(
         agent = adk_agents.Agent(
             name="search_agent",
             model=chat_model,
-            instruction="Use the web_search tool when the user asks for search.",
+            instruction="Use the requested search tool.",
             tools=_tools(
                 "google-adk",
                 tool_names=tool_names,

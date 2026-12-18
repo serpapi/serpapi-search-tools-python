@@ -41,10 +41,7 @@ both recent coverage and durable background information:
 ```python
 from serpapi_search_tools import news_search, web_search
 
-tools = [
-    web_search(),
-    news_search(allowed_engines=["google_news"], default_params={"hl": "en", "gl": "us"}),
-]
+tools = [web_search(), news_search(default_params={"hl": "en", "gl": "us"})]
 ```
 
 Good first prompt: “Find today's reporting about battery recycling, then use
@@ -72,7 +69,7 @@ Safe search can be an application policy rather than a model choice:
 ```python
 from serpapi_search_tools import images_search
 
-tools = [images_search(allowed_engines=["google_images"], default_params={"safe": "active"})]
+tools = [images_search(default_params={"safe": "active"})]
 ```
 
 Good first prompt: “Find visual references for compact balcony gardens and
@@ -112,7 +109,7 @@ playlists:
 ```python
 from serpapi_search_tools import videos_search
 
-tools = [videos_search(allowed_engines=["youtube"], default_params={"hl": "en", "gl": "us"})]
+tools = [videos_search(default_params={"hl": "en", "gl": "us"})]
 ```
 
 Good first prompt: “Find a beginner pour-over coffee tutorial and explain why

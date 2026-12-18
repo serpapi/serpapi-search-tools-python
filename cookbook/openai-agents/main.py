@@ -60,7 +60,6 @@ async def main() -> None:
             ),
             news_search(
                 provider="openai-agents",
-                allowed_engines=["google_news"],
                 default_params={"hl": "en", "gl": "us"},
                 result_limit=5,
             ),

@@ -59,7 +59,6 @@ def main() -> None:
         tools=[
             images_search(
                 provider="pydantic-ai",
-                allowed_engines=["google_images"],
                 default_params={"hl": "en", "gl": "us", "safe": "active"},
                 result_limit=5,
             ),
