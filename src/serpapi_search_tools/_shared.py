@@ -9,6 +9,7 @@ from datetime import date
 from enum import Enum
 from threading import RLock, local
 from typing import Any, Protocol, TypeAlias, cast
+from urllib.parse import quote
 
 import mistune
 from mistune.renderers.markdown import MarkdownRenderer
@@ -93,6 +94,7 @@ _SAFE_SEARCH_INFORMATION_KEYS = (
 _COMPACT_RESULT_KEYS_BY_ENGINE: Mapping[str, tuple[str, ...]] = {
     "google": ("answer_box", "knowledge_graph", "ai_overview", "organic_results"),
     "google_light": _GOOGLE_LIGHT_RESULT_KEYS,
+    "search_index": ("knowledge_graph", "organic_results"),
     "bing": ("answer_box", "knowledge_graph", "copilot_answer", "organic_results"),
     "yahoo": ("answer_box", "knowledge_graph", "organic_results"),
     "duckduckgo": ("knowledge_graph", "organic_results"),
@@ -125,6 +127,7 @@ _COMPACT_MARKDOWN_HEADINGS_BY_ENGINE: Mapping[str, tuple[str, ...]] = {
         "Related Searches",
         "Top Stories",
     ),
+    "search_index": ("Knowledge Graph", "Organic Results"),
     "bing": ("Answer Box", "Knowledge Graph", "Copilot Answer", "Organic Results"),
     "yahoo": ("Answer Box", "Knowledge Graph", "Organic Results"),
     "duckduckgo": ("Knowledge Graph", "Organic Results"),
@@ -152,6 +155,7 @@ _LIMITED_MARKDOWN_HEADINGS_BY_ENGINE: Mapping[str, frozenset[str]] = {
     "google_light": frozenset(
         {"Organic Results", "Related Questions", "Related Searches", "Top Stories"}
     ),
+    "search_index": frozenset({"Organic Results"}),
     "bing": frozenset({"Organic Results"}),
     "yahoo": frozenset({"Organic Results"}),
     "duckduckgo": frozenset({"Organic Results"}),
@@ -374,6 +378,11 @@ def _sanitized_provider_error(exc: Exception, *, api_key: str | None) -> str:
             if isinstance(provider_error, str) and provider_error.strip():
                 message = provider_error.strip()
     if api_key:
+        encoded_key = quote(api_key, safe="")
+        if encoded_key != api_key:
+            message = message.replace(encoded_key, "[REDACTED]")
+            if " " in api_key:
+                message = message.replace(encoded_key.replace("%20", "+"), "[REDACTED]")
         message = message.replace(api_key, "[REDACTED]")
     return message
 

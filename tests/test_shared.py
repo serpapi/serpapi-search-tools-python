@@ -522,6 +522,7 @@ def test_compact_mode_keeps_web_answers_and_bounds_organic_results() -> None:
                 "top_stories",
             },
         ),
+        ("search_index", {"knowledge_graph", "organic_results"}),
         ("bing", {"answer_box", "knowledge_graph", "copilot_answer", "organic_results"}),
         ("yahoo", {"answer_box", "knowledge_graph", "organic_results"}),
         ("duckduckgo", {"knowledge_graph", "organic_results"}),

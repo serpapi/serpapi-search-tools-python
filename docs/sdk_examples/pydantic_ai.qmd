@@ -54,6 +54,22 @@ print(result.output)
 Ask: “Search Google Images for minimal desk setups and summarize three visual
 themes.”
 
+## Add web search as a capability
+
+Pass `SerpApiSearch` in `capabilities` instead of adding `web_search()` to
+`tools`:
+
+```python
+from serpapi_search_tools.pydantic_ai import SerpApiSearch
+
+agent = Agent(model, capabilities=[SerpApiSearch()])
+```
+
+The capability reads `SERPAPI_API_KEY` and uses Google Light by default. To
+use [SerpApi Search Index](https://serpapi.com/search-index-api) and keep up to
+three results per list, pass `SerpApiSearch(engine="search_index", max_results=3)`.
+Use `default_params` for engine-specific filters such as `{"gl": "us", "hl": "en"}`.
+
 ## Customize the search
 
 ```python

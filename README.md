@@ -144,7 +144,7 @@ Browse the [runnable examples](https://github.com/serpapi/serpapi-search-tools-p
 
 | Constructor             | SerpApi engine(s)                                       | Required search inputs                        |
 |-------------------------|---------------------------------------------------------|-----------------------------------------------|
-| `web_search`            | `google`, `google_light`, `bing`, `yahoo`, `duckduckgo` | `query`                                       |
+| `web_search`            | `google`, `google_light`, `search_index`, `bing`, `yahoo`, `duckduckgo` | `query`                                       |
 | `web_map`               | `extract` (map site URLs)                               | `url`                                         |
 | `web_crawl`             | `extract` (read linked pages)                           | `url`                                         |
 | `web_fetch`           | `extract`                                               | `url`                                         |

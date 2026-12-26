@@ -1,5 +1,7 @@
 """Intent-specific SerpApi tools for Python agent SDKs."""
 
+from typing import TYPE_CHECKING
+
 from serpapi_search_tools._extract_tools import web_crawl, web_fetch, web_map
 from serpapi_search_tools._query_tools import (
     ShoppingSearchEngine,
@@ -22,6 +24,9 @@ from serpapi_search_tools._travel_tools import (
     hotels_search,
     travel_explore_search,
 )
+
+if TYPE_CHECKING:
+    from serpapi_search_tools.pydantic_ai import SerpApiSearch as SerpApiSearch
 
 _SUPPORTED_ENGINES_BY_TOOL: dict[str, tuple[str, ...]] = {
     "web_fetch": ("extract",),
@@ -58,3 +63,12 @@ __all__ = [
     "web_map",
     "web_search",
 ]
+
+
+def __getattr__(name: str) -> type[object]:
+    # Keep the optional capability out of __all__ so wildcard imports need no SDK.
+    if name == "SerpApiSearch":
+        from serpapi_search_tools.pydantic_ai import SerpApiSearch
+
+        return SerpApiSearch
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
