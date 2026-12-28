@@ -242,7 +242,7 @@ These constructors create hotel, flight, and destination-discovery tools for the
 
 ## Async tools
 
-Starting in 1.2, register tools as before. On Python 3.11+, compatible agent SDKs use `serpapi.AsyncClient` for async calls. The base install includes the async transport. Python 3.10 runs built-in requests in a worker thread instead.
+Starting in 1.2, register tools as before. On Python 3.11+, compatible agent SDKs use `serpapi.AsyncClient` for async calls. Each tool reuses its pool on one event loop until idle expiry or [runner shutdown](https://serpapi.github.io/serpapi-search-tools-python/user-guide/configuration.html#async-calls). The base install includes the async transport. Python 3.10 runs built-in requests in a worker thread instead.
 
 For plain Python, `provider="function"` still returns a synchronous function. Use `provider="async-function"` to await a tool without an agent:
 

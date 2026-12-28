@@ -35,6 +35,8 @@ _COLLECTIONS = {
 class ExtractRuntime(SearchRuntime):
     """Run Extract API operations through the shared client runtime."""
 
+    _async_method = "extract"
+
     def prepare_extract(self, url: str, operation: _Operation) -> dict[str, Any]:
         url = require_nonempty({"url": url}, "url", label="url")
         try:

@@ -6,16 +6,19 @@ import json
 import logging
 import os
 import sys
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterable, Mapping
 from contextlib import nullcontext, suppress
-from contextvars import copy_context
+from contextvars import Context, copy_context
 from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import date
 from enum import Enum
+from functools import partial, partialmethod
 from threading import RLock, local
 from types import ModuleType
 from typing import Any, Protocol, TypeAlias, TypeVar, cast, get_type_hints
+from urllib.parse import quote, quote_plus
+from weakref import ReferenceType, WeakValueDictionary, ref
 
 import mistune
 from mistune.renderers.markdown import MarkdownRenderer
@@ -42,6 +45,8 @@ AsyncToolFunction: TypeAlias = Callable[..., Awaitable[str]]
 ClientResult: TypeAlias = Mapping[str, Any] | str
 _RESERVED_DEFAULT_PARAMS = frozenset({"api_key", "async", "engine", "output"})
 _DEFAULT_RESULT_LIMIT = 10
+_ASYNC_CLOSE_TIMEOUT = 5.0
+_ASYNC_IDLE_TIMEOUT = 60.0
 _COMPACT_DROPPED_RESULT_KEYS_BY_ENGINE: Mapping[str, frozenset[str]] = {
     "google_images": frozenset(
         {
@@ -237,20 +242,27 @@ class _OwnedAsyncClient(AsyncSearchClient, AsyncExtractClient, Protocol):
 _T = TypeVar("_T")
 
 
-async def _shield_until_done(operation: asyncio.Future[_T]) -> None:
-    """Wait through caller cancellation; the caller inspects the operation's outcome."""
+async def _shield_until_done(operation: asyncio.Future[_T], deadline: float | None = None) -> None:
+    """Drain through cancellation, up to the optional cleanup deadline."""
+
+    async def wait() -> None:
+        timeout = None if deadline is None else deadline - asyncio.get_running_loop().time()
+        await asyncio.wait((operation,), timeout=timeout)
+
     # wait() leaves its input running on cancellation. Unlike shield() on Python
     # 3.14, it also lets us handle late failures before the event loop logs them.
     try:
-        await asyncio.wait((operation,))
+        await wait()
     except asyncio.CancelledError:
         # AnyIO scopes repeat cancellation at every await. Shield the wait too,
         # without importing AnyIO in applications that don't use it.
         cancel_scope = getattr(sys.modules.get("anyio"), "CancelScope", None)
         with cancel_scope(shield=True) if cancel_scope is not None else nullcontext():
-            while not operation.done():
+            while not operation.done() and (
+                deadline is None or asyncio.get_running_loop().time() < deadline
+            ):
                 with suppress(asyncio.CancelledError):
-                    await asyncio.wait((operation,))
+                    await wait()
         raise
 
 
@@ -271,13 +283,18 @@ async def _close_async_client(client: _OwnedAsyncClient) -> None:
     # asyncio.run can cancel both tasks at shutdown. The first retry can still
     # join the SDK's cancelled close task before its done callback clears it.
     caller_cancelled = None
+    deadline = asyncio.get_running_loop().time() + _ASYNC_CLOSE_TIMEOUT
     for attempt in range(3):
         closing = asyncio.create_task(close(retry=attempt > 0))
         try:
-            await _shield_until_done(closing)
+            await _shield_until_done(closing, deadline)
         except asyncio.CancelledError as exc:
             if caller_cancelled is None:
                 caller_cancelled = exc
+        if not closing.done():
+            closing.cancel()
+            warn()
+            break
         if not closing.cancelled():
             if caller_cancelled is None:
                 return closing.result()
@@ -286,7 +303,150 @@ async def _close_async_client(client: _OwnedAsyncClient) -> None:
     else:
         warn()
     if caller_cancelled is not None:
-        raise caller_cancelled
+        try:
+            raise caller_cancelled
+        finally:
+            # Don't retain the client through the exception's own traceback.
+            del caller_cancelled
+
+
+@dataclass
+class _AsyncClientEntry:
+    """Held by active requests or by the owning loop's idle timer, never by the tool."""
+
+    api_key: str = field(repr=False)
+    opening: asyncio.Future[_OwnedAsyncClient] = field(init=False)
+    users: int = 0
+    retired: bool = False
+    idle: asyncio.TimerHandle | None = None
+    closing: asyncio.Task[None] | None = None
+    closed: bool = False
+    tool: ReferenceType[SearchRuntime] = field(init=False, repr=False)
+    lifetime: AsyncGenerator[None, None] | None = field(init=False, repr=False)
+
+    async def start(self, runtime: SearchRuntime) -> None:
+        entry_ref = ref(self)
+
+        def discarded(_: ReferenceType[SearchRuntime]) -> None:
+            # The tool may be collected on another thread during loop shutdown.
+            entry = entry_ref()
+            if entry is not None:
+                with suppress(RuntimeError):
+                    entry.opening.get_loop().call_soon_threadsafe(
+                        entry.schedule_idle, 0, context=Context()
+                    )
+
+        # asyncio.run and loop.shutdown_asyncgens close the generator without a
+        # permanent task that would prevent callers from draining all_tasks().
+        lifetime = self._lifetime(runtime)
+        await anext(lifetime)
+        self.lifetime = lifetime
+        self.tool = ref(runtime, discarded)
+
+    async def _lifetime(self, runtime: SearchRuntime) -> AsyncGenerator[None, None]:
+        # Register the shutdown hook before starting work that needs cleanup.
+        self.opening = asyncio.get_running_loop().run_in_executor(
+            None, copy_context().run, runtime._new_async_client, self.api_key
+        )
+        del runtime  # The suspended generator must not keep the tool alive.
+        try:
+            yield
+        finally:
+            self.lifetime = None
+            self.retired = True
+            self.cancel_idle()
+            # Disposal may already have started while asyncio.run cancelled calls.
+            # Join that close rather than driving the generator from two tasks.
+            if self.closing is not None and not self.closing.done():
+                await _shield_until_done(self.closing)
+            if not self.users and not self.closed:
+                await self.close()
+
+    def cancel_idle(self) -> None:
+        if self.idle is not None:
+            self.idle.cancel()
+            self.idle = None
+
+    def schedule_idle(self, delay: float) -> None:
+        if not self.retired:
+            self.cancel_idle()
+            self.idle = self.opening.get_loop().call_later(delay, self.retire, context=Context())
+
+    def retire(self) -> None:
+        self.retired = True
+        self.cancel_idle()
+        if not self.users and self.closing is None and not self.closed:
+            loop = self.opening.get_loop()
+            self.closing = Context().run(lambda: loop.create_task(self.close()))
+            self.closing.add_done_callback(self._recover_unstarted_close, context=Context())
+
+    def _recover_unstarted_close(self, task: asyncio.Task[None]) -> None:
+        # Cancellation before the first step skips close()'s finally. Once
+        # shutdown has taken the generator, it handles this recovery itself.
+        if task.cancelled() and self.closing is task and self.lifetime is not None:
+            self.closing = task.get_loop().create_task(self.close())
+
+    def release(self) -> None:
+        # Coroutine.close() can enter this path via GeneratorExit, which must not yield.
+        self.users -= 1
+        if self.users or self.opening.get_loop().is_closed():
+            return
+        if self.retired or not self.opening.done():
+            self.retire()
+        else:
+            self.schedule_idle(_ASYNC_IDLE_TIMEOUT)
+
+    async def close(self) -> None:
+        try:
+            if not self.opening.done():
+                await _shield_until_done(self.opening)
+        finally:
+            # The wait drains construction before propagating cancellation.
+            await self._dispose()
+
+    async def _dispose(self) -> None:
+        try:
+            if not self.opening.cancelled() and self.opening.exception() is None:
+                await _close_async_client(self.opening.result())
+        finally:
+            self.closed = True
+            self.closing = None
+            # Retiring before shutdown must also release the generator's frame.
+            if self.lifetime is not None:
+                await self.lifetime.aclose()
+
+
+def _is_async_method(client: object, name: str) -> bool:
+    method = getattr(client, name, None)
+    if inspect.ismethod(method):
+        # partialmethod can bind an async callable through a synchronous shim.
+        descriptor = inspect.getattr_static(client, name, None)
+        if isinstance(descriptor, partialmethod):
+            method = descriptor.func
+    # Older autospecced methods use asyncio's coroutine marker.
+    is_async = (
+        asyncio.iscoroutinefunction if sys.version_info < (3, 13) else inspect.iscoroutinefunction
+    )
+    seen: dict[int, object] = {}
+    # Dynamic proxies can return a fresh object for every __wrapped__ lookup.
+    while callable(method) and id(method) not in seen and len(seen) < sys.getrecursionlimit():
+        seen[id(method)] = method
+        if is_async(method):
+            return True
+        call = type(method).__call__
+        if is_async(call):
+            return True
+        if isinstance(method, partial):
+            method = method.func
+        elif isinstance(call, partial):
+            method = call.func
+        elif isinstance(
+            descriptor := inspect.getattr_static(type(method), "__call__"), partialmethod
+        ):
+            method = descriptor.func
+        else:
+            method = getattr(method, "__wrapped__", getattr(call, "__wrapped__", None))
+    return False
 
 
 @dataclass(frozen=True)
@@ -317,10 +477,18 @@ class SearchRuntime:
     response_format: SearchResultFormat | str = SearchResultFormat.MARKDOWN
     result_limit: int | None = _DEFAULT_RESULT_LIMIT
     async_client: AsyncSearchClient | AsyncExtractClient | None = None
+    _async_method = "search"
+    _async_clients: WeakValueDictionary[int, _AsyncClientEntry] = field(
+        init=False, default_factory=WeakValueDictionary, repr=False
+    )
     _builtin_clients: Any = field(init=False, default_factory=local, repr=False)
     _builtin_client_lock: Any = field(init=False, default_factory=RLock, repr=False)
 
     def __post_init__(self) -> None:
+        if self.async_client is not None and not _is_async_method(
+            self.async_client, self._async_method
+        ):
+            raise TypeError(f"async_client must implement async def {self._async_method}(params).")
         defaults = dict(self.default_params or {})
         reserved = sorted(_RESERVED_DEFAULT_PARAMS.intersection(defaults))
         if reserved:
@@ -460,33 +628,33 @@ class SearchRuntime:
 
     async def _arun(self, params: dict[str, Any]) -> str:
         client = self.async_client
-        owned = None
         extract = params["engine"] == "extract"
-        api_key = None
+        entry = None
         if client is not None:
-            method = "extract" if extract else "search"
-            request = getattr(client, method, None)
-            if not callable(request) or not (
-                inspect.iscoroutinefunction(request)
-                or inspect.iscoroutinefunction(type(request).__call__)
-            ):
-                raise TypeError(f"async_client must implement async def {method}(params).")
+            # Don't expose exception text from arbitrary client implementations.
+            sdk = sys.modules.get("serpapi")
+            api_key = (
+                getattr(client, "api_key", None) or ""
+                if type(client) is getattr(sdk, "AsyncClient", None)
+                else None
+            )
         else:
             if self.client is not None or sys.version_info < (3, 11):
                 return await asyncio.to_thread(self._run, params)
             api_key = self._api_key()
-            owned = await self._open_async_client(api_key)
-            if owned is None:
-                return await asyncio.to_thread(self._run, params)
-            request = owned.extract if extract else owned.search
+            entry = await self._acquire_async_client(api_key)
+            client = entry.opening.result()
 
         try:
-            result = await request(params.copy())
+            if extract:
+                result = await cast(AsyncExtractClient, client).extract(params.copy())
+            else:
+                result = await cast(AsyncSearchClient, client).search(params.copy())
         except Exception as exc:
             raise _request_error(exc, api_key, extract) from None
         finally:
-            if owned is not None:
-                await _close_async_client(owned)
+            if entry is not None:
+                entry.release()
         return await asyncio.to_thread(self._finish, params, result, api_key)
 
     def _finish(self, params: dict[str, Any], result: ClientResult, api_key: str | None) -> str:
@@ -501,33 +669,36 @@ class SearchRuntime:
             raise SerpApiSearchError(f"SerpApi extraction failed: {message}")
         return self._format_result(params, result)
 
-    async def _open_async_client(self, api_key: str) -> _OwnedAsyncClient | None:
-        # TLS setup reads the trust store. Keep the executor future, not a task
-        # that asyncio.run would cancel independently during loop shutdown.
-        opening = asyncio.get_running_loop().run_in_executor(
-            None, copy_context().run, self._new_async_client, api_key
-        )
+    async def _acquire_async_client(self, api_key: str) -> _AsyncClientEntry:
+        loop = asyncio.get_running_loop()
+        entry = self._async_clients.get(id(loop))
+        if entry is None or entry.retired or entry.api_key != api_key:
+            if entry is not None:
+                entry.retire()
+            entry = _AsyncClientEntry(api_key)
+            # start() primes the generator without suspending on the constructor.
+            await entry.start(self)
+            self._async_clients[id(loop)] = entry
+        entry.cancel_idle()
+        entry.users += 1
         try:
-            await _shield_until_done(opening)
-        except asyncio.CancelledError as cancelled:
-            if (error := opening.exception()) is not None:
-                raise cancelled from error
-            client = opening.result()
-            if client is not None:
-                await _close_async_client(client)
+            if not entry.opening.done():
+                await _shield_until_done(entry.opening)
+            entry.opening.result()
+        except BaseException:
+            if entry.opening.done() and (
+                entry.opening.cancelled() or entry.opening.exception() is not None
+            ):
+                entry.retire()
+            entry.release()
             raise
-        return opening.result()
+        return entry
 
-    def _new_async_client(self, api_key: str) -> _OwnedAsyncClient | None:
+    def _new_async_client(self, api_key: str) -> _OwnedAsyncClient:
         factory = getattr(_serpapi_sdk(), "AsyncClient", None)
         if factory is None:
-            return None
-        try:
-            return factory(**self._client_options(api_key))
-        except ImportError as exc:
-            if isinstance(exc.__cause__, ModuleNotFoundError) and exc.__cause__.name == "httpx2":
-                return None
-            raise
+            raise ImportError('Install the async SDK with: pip install "serpapi[async]>=1.3.0,<2"')
+        return factory(**self._client_options(api_key))
 
     def _client_options(self, api_key: str) -> dict[str, Any]:
         kwargs: dict[str, Any] = {"api_key": api_key}
@@ -544,11 +715,6 @@ class SearchRuntime:
             serpapi = _serpapi_sdk()
             client_factory = getattr(serpapi, "Client", None)
             if client_factory is None:
-                if getattr(serpapi, "SerpApiClient", None) is not None:
-                    raise RuntimeError(
-                        "The legacy google-search-results package is shadowing the supported "
-                        "serpapi SDK. Uninstall google-search-results and reinstall serpapi."
-                    )
                 raise RuntimeError("The installed serpapi package does not expose Client.")
 
             client = cast(
@@ -565,6 +731,11 @@ def _serpapi_sdk() -> ModuleType:
     except ImportError as exc:
         message = "serpapi is required. Install or repair it with `pip install serpapi`."
         raise ImportError(message) from exc
+    if not hasattr(serpapi, "Client") and hasattr(serpapi, "SerpApiClient"):
+        raise RuntimeError(
+            "The legacy google-search-results package is shadowing the supported "
+            "serpapi SDK. Uninstall google-search-results and reinstall serpapi."
+        )
     return serpapi
 
 
@@ -589,7 +760,8 @@ def _sanitized_provider_error(exc: Exception, *, api_key: str | None) -> str:
             if isinstance(provider_error, str) and provider_error.strip():
                 message = provider_error.strip()
     if api_key:
-        message = message.replace(api_key, "[REDACTED]")
+        for value in (quote_plus(api_key), quote(api_key, safe=""), api_key):
+            message = message.replace(value, "[REDACTED]")
     return message
 
 

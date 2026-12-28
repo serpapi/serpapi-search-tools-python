@@ -486,8 +486,13 @@ def test_haystack_adapter_accepts_web_function(monkeypatch: pytest.MonkeyPatch) 
     assert tool.name == "web_search"
     assert tool.parameters["properties"]["engine"]["default"] == "google_light"
     assert not hasattr(tool, "async_function")
+
+    class AsyncClient:
+        async def search(self, params):
+            pytest.fail("must not make a request")
+
     with pytest.raises(ValueError, match="async_client"):
-        web_search(provider="haystack", async_client=object())
+        web_search(provider="haystack", async_client=AsyncClient())
 
     class DualTool:
         def __init__(self, *, function, async_function=None, **kwargs):
