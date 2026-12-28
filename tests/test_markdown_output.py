@@ -125,6 +125,60 @@ def test_json_is_an_explicit_opt_in_and_keeps_the_existing_compact_contract() ->
     assert "output" not in client.calls[0]
 
 
+def test_search_index_compact_markdown_keeps_and_limits_primary_results() -> None:
+    response = """## Knowledge Graph
+
+Coffee is a brewed drink.
+
+## Organic Results
+
+| Title |
+| --- |
+| Coffee |
+| Tea |
+
+## Search Information
+
+Request metadata.
+"""
+    client = MarkdownClient(response)
+    tool = web_search(
+        provider="function", default_engine="search_index", client=client, result_limit=1
+    )
+
+    result = tool(query="coffee")
+
+    assert client.calls == [{"engine": "search_index", "q": "coffee", "output": "md"}]
+    assert "## Knowledge Graph\n\nCoffee is a brewed drink." in result
+    assert "## Organic Results" in result
+    assert "| Coffee |" in result
+    assert "| Tea |" not in result
+    assert "## Search Information" not in result
+
+
+@pytest.mark.parametrize("mode", [SearchResultMode.COMPACT, SearchResultMode.FULL])
+@pytest.mark.parametrize("result_limit", [1, None])
+def test_search_index_markdown_limits_plain_result_entries(
+    mode: SearchResultMode, result_limit: int | None
+) -> None:
+    first = "Coffee brewing\nhttps://example.test/coffee\nA guide to brewing coffee.\n"
+    second = "Coffee recipes\nhttps://example.test/recipes\n"
+    frontmatter = "---\nengine: search_index\n---\n\n"
+    client = MarkdownClient(f"{frontmatter}{first}\n{second}")
+    tool = web_search(
+        provider="function",
+        default_engine="search_index",
+        client=client,
+        mode=mode,
+        result_limit=result_limit,
+    )
+
+    expected = first if result_limit == 1 else f"{first}\n{second}"
+    if mode is SearchResultMode.FULL:
+        expected = f"{frontmatter}{expected}"
+    assert tool(query="coffee") == expected
+
+
 def test_compact_markdown_keeps_result_sections_and_limits_each_table() -> None:
     response = """---
 engine: google_flights
@@ -399,3 +453,21 @@ def test_runtime_rejects_client_responses_that_do_not_match_the_selected_format(
 def test_invalid_response_format_fails_when_the_tool_is_created() -> None:
     with pytest.raises(ValueError, match="response_format must be one of: markdown, json"):
         SearchRuntime(client=MarkdownClient(""), response_format="yaml")
+
+
+def test_search_index_markdown_crlf_frontmatter_and_limit() -> None:
+    response = (
+        "---\r\nengine: search_index\r\n---\r\n\r\n"
+        "First\r\nhttps://a.example\r\nAlpha.\r\n\r\n"
+        "Second\r\nhttps://b.example\r\nBeta.\r\n"
+    )
+    compact_rt = SearchRuntime(client=MarkdownClient(response), result_limit=1)
+    assert compact_rt.execute(engine="search_index", typed_params={"q": "coffee"}) == (
+        "First\r\nhttps://a.example\r\nAlpha.\n"
+    )
+    full_rt = SearchRuntime(
+        client=MarkdownClient(response), mode=SearchResultMode.FULL, result_limit=1
+    )
+    assert full_rt.execute(engine="search_index", typed_params={"q": "coffee"}) == (
+        "---\r\nengine: search_index\r\n---\r\n\r\nFirst\r\nhttps://a.example\r\nAlpha.\n"
+    )

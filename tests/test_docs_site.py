@@ -41,6 +41,7 @@ TOOL_DOCS = {
         {
             "https://serpapi.com/search-api",
             "https://serpapi.com/google-light-api",
+            "https://serpapi.com/search-index-api",
             "https://serpapi.com/bing-search-api",
             "https://serpapi.com/yahoo-search-api",
             "https://serpapi.com/duckduckgo-search-api",

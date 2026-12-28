@@ -38,6 +38,7 @@ def test_web_engine_catalog_contains_only_general_web_indexes() -> None:
     assert [engine.value for engine in WebSearchEngine] == [
         "google",
         "google_light",
+        "search_index",
         "bing",
         "yahoo",
         "duckduckgo",
@@ -58,6 +59,7 @@ def test_shopping_engine_catalog_contains_only_product_searches() -> None:
     [
         (web_search, "google", "q"),
         (web_search, "google_light", "q"),
+        (web_search, "search_index", "q"),
         (web_search, "bing", "q"),
         (web_search, "yahoo", "p"),
         (web_search, "duckduckgo", "q"),

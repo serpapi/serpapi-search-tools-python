@@ -36,6 +36,36 @@ def test_agent_calls_only_selected_capability_tools(
     assert [call["engine"] for call in serpapi_client.calls] == [engine]
 
 
+def test_web_search_capability_exposes_search_index(monkeypatch, serpapi_client):
+    pydantic_ai = import_optional("pydantic_ai")
+    from pydantic_ai.messages import ModelResponse, TextPart, ToolCallPart, ToolReturnPart
+    from pydantic_ai.models.function import FunctionModel
+
+    from serpapi_search_tools.pydantic_ai import SerpApiSearch
+
+    monkeypatch.setenv("SERPAPI_API_KEY", "test-key")
+    monkeypatch.setattr("serpapi.Client", lambda **kwargs: serpapi_client)
+
+    def model(messages, info):
+        if isinstance(messages[-1].parts[-1], ToolReturnPart):
+            return ModelResponse(parts=[TextPart("Finished searching.")])
+        (tool,) = info.function_tools
+        assert tool.name == "web_search"
+        schema = tool.parameters_json_schema
+        engine = schema["properties"]["engine"]
+        if "$ref" in engine:
+            engine = schema["$defs"][engine["$ref"].rsplit("/", 1)[-1]]
+        assert "search_index" in engine["enum"]
+        return ModelResponse(
+            parts=[ToolCallPart("web_search", {"query": "coffee", "engine": "search_index"})]
+        )
+
+    agent = pydantic_ai.Agent(FunctionModel(model), capabilities=[SerpApiSearch()])
+    agent.run_sync("Use the search tool.")
+
+    assert serpapi_client.calls == [{"engine": "search_index", "q": "coffee", "output": "md"}]
+
+
 def test_capability_uses_pydantic_ai_when_provider_detection_is_ambiguous(monkeypatch):
     pydantic_ai = import_optional("pydantic_ai")
     from serpapi_search_tools import web_search

@@ -144,7 +144,7 @@ Browse the [runnable examples](https://github.com/serpapi/serpapi-search-tools-p
 
 | Constructor             | SerpApi engine(s)                                       | Required search inputs                        |
 |-------------------------|---------------------------------------------------------|-----------------------------------------------|
-| `web_search`            | `google`, `google_light`, `bing`, `yahoo`, `duckduckgo` | `query`                                       |
+| `web_search`            | `google`, `google_light`, `search_index`, `bing`, `yahoo`, `duckduckgo` | `query`                                       |
 | `web_map`               | `extract` (map site URLs)                               | `url`                                         |
 | `web_crawl`             | `extract` (read linked pages)                           | `url`                                         |
 | `web_fetch`           | `extract`                                               | `url`                                         |
@@ -168,7 +168,7 @@ tool = web_search(
 )
 ```
 
-SerpApi supports multiple general web search engines, including Google Light, Google, Bing, Yahoo, and DuckDuckGo. Google Light is the default because it provides fast, general-purpose web results. Use `allowed_engines` to choose which engines are available and `default_engine` to select the initial one.
+SerpApi supports multiple general web search engines, including Google Light, Google, SerpApi Search Index, Bing, Yahoo, and DuckDuckGo. Google Light is the default because it provides fast, general-purpose web results. Use `allowed_engines` to choose which engines are available and `default_engine` to select the initial one.
 
 ### Read pages, discover URLs, or crawl a site
 
@@ -293,6 +293,7 @@ The search runtime raises `SerpApiSearchError` for SerpApi and transport failure
 
 - [Google Search](https://serpapi.com/search-api)
 - [Google Light](https://serpapi.com/google-light-api)
+- [Search Index](https://serpapi.com/search-index-api)
 - [Bing](https://serpapi.com/bing-search-api)
 - [Yahoo](https://serpapi.com/yahoo-search-api)
 - [DuckDuckGo](https://serpapi.com/duckduckgo-search-api)

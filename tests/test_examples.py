@@ -120,7 +120,14 @@ def test_example_factory_configuration_respects_vertical_boundaries() -> None:
                 assert _keyword(call, "default_engine") is None
             if factory == "web_search":
                 engines = _literal_strings(_keyword(call, "allowed_engines"))
-                assert engines <= {"google", "google_light", "bing", "yahoo", "duckduckgo"}
+                assert engines <= {
+                    "google",
+                    "google_light",
+                    "search_index",
+                    "bing",
+                    "yahoo",
+                    "duckduckgo",
+                }
             if factory == "shopping_search":
                 engines = _literal_strings(_keyword(call, "allowed_engines"))
                 assert engines <= {"google_shopping", "amazon", "walmart", "ebay"}
