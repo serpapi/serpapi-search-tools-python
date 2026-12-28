@@ -226,7 +226,9 @@ allowed-unresolved-imports = [
     "langchain_core.tools",
     "llama_index.core.tools",
     "agent_framework",
+    "pydantic_ai.capabilities",
     "pydantic_ai.tools",
+    "pydantic_ai.toolsets",
     "semantic_kernel.functions",
     "smolagents",
 ]
