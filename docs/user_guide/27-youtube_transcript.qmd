@@ -16,8 +16,16 @@ read = youtube_transcript(provider="function", result_limit=20)
 print(read(video_id="https://youtu.be/aircAruvnKk", language_code="en"))
 ```
 
-`result_limit` caps timestamped segments, not seconds. The default is the
-entire transcript. `language_code` is a preference: if unavailable, the
+By default, the tool returns the first 200 timestamped segments, not 200
+seconds. Use `result_limit=None` for the entire transcript. The limit never
+applies to language choices.
+
+When the limit cuts off segments, both compact and full modes indicate that
+the result is partial. Markdown shows how many segments were returned out
+of the total. JSON includes `transcript_truncated: true` only when the tool
+omitted segments.
+
+`language_code` is a preference: if unavailable, the
 [YouTube Video Transcript API](https://serpapi.com/youtube-video-transcript)
 can select another track. Compact JSON keeps `transcript` and
 `available_transcripts`, including selection metadata when supplied.

@@ -96,7 +96,7 @@ _COMPACT_RESULT_KEYS_BY_ENGINE: Mapping[str, tuple[str, ...]] = {
     "google_forums": ("organic_results",),
     "google_jobs": ("jobs_results",),
     "google_ai_mode": ("text_blocks", "references"),
-    "youtube_video_transcript": ("transcript", "available_transcripts"),
+    "youtube_video_transcript": ("transcript", "available_transcripts", "transcript_truncated"),
     "google_product": ("product_results",),
     "google_maps_reviews": ("reviews",),
     "google": ("answer_box", "knowledge_graph", "ai_overview", "organic_results"),
@@ -161,6 +161,8 @@ _COMPACT_MARKDOWN_HEADINGS_BY_ENGINE: Mapping[str, tuple[str, ...]] = {
     "google_flights": ("Best Flights", "Other Flights"),
     "google_travel_explore": ("Destinations",),
 }
+# A pipe is escaped only after an odd number of backslashes.
+_UNESCAPED_PIPE = re.compile(r"(?<!\\)(?:\\\\)*\|")
 _WRAPPED_RESULT_HEADINGS: Mapping[str, frozenset[str]] = {
     "google_scholar": frozenset({"Organic Results"}),
     "google_forums": frozenset({"Organic Results"}),
@@ -410,6 +412,7 @@ def _format_markdown_result(
     if mode is SearchResultMode.FULL and result_limit is None:
         return result
 
+    original = result
     wrapped_headings = _WRAPPED_RESULT_HEADINGS.get(engine)
     if wrapped_headings:
         result = result.replace("\r\n", "\n").replace("\r", "\n")
@@ -417,7 +420,12 @@ def _format_markdown_result(
     if engine == "google_ai_mode":
         # The answer can be free-form prose followed by a references section.
         return body.lstrip("\n")
-    if wrapped_headings:
+    if engine == "youtube_video_transcript" and result_limit is not None:
+        body, truncated = _limit_transcript_rows(body, result_limit)
+        if mode is SearchResultMode.FULL:
+            return f"{frontmatter}{body}" if truncated else original
+        result_limit = None
+    elif wrapped_headings:
         body = _join_wrapped_result_rows(body, wrapped_headings)
     parser = mistune.create_markdown(renderer=None, plugins=["table"])
     tokens, state = parser.parse(body)
@@ -438,6 +446,48 @@ def _format_markdown_result(
         compact = rendered.strip()
         return f"{compact}\n" if compact else ""
     return f"{frontmatter}{rendered}"
+
+
+def _limit_transcript_rows(body: str, result_limit: int) -> tuple[str, bool]:
+    # Count segments before parsing inline markup. One uneven row can make
+    # Mistune parse the whole table as prose, including backticks spanning rows.
+    lines = body.split("\n")
+    awaiting_table = False
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith("#"):
+            awaiting_table = bool(re.fullmatch(r" {0,3}##[ \t]+Transcript[ \t]*", line))
+            continue
+        if not awaiting_table or "|" not in line or "|" not in lines[i - 1]:
+            continue
+        cells = line.strip().strip("|").split("|")
+        if not all(re.fullmatch(r":?-+:?", cell.strip()) for cell in cells):
+            continue
+        start = end = i + 1
+        rows: list[str] = []
+        outer_pipes = line.lstrip().startswith("|")
+        row_end = re.compile(r"(?<!\\)(?:\\\\)*\|[ \t]*$")
+        while end < len(lines) and "|" in lines[end]:
+            first = end
+            end += 1
+            if outer_pipes and (
+                not row_end.search(lines[first])
+                or len(_UNESCAPED_PIPE.findall(lines[first])) <= len(cells)
+            ):
+                # Join a wrapped caption only if it ends before the next row.
+                for last in range(end, len(lines)):
+                    if lines[last].lstrip().startswith("|"):
+                        break
+                    if row_end.search(lines[last]):
+                        end = last + 1
+                        break
+            rows.append(" ".join(part.strip() for part in lines[first:end] if part.strip()))
+        total = len(rows)
+        lines[start:end] = rows[:result_limit]
+        if total > result_limit:
+            notice = f"Transcript truncated: showing {result_limit} of {total} segments."
+            lines[i - 1 : i - 1] = [notice, ""]
+        return "\n".join(lines), total > result_limit
+    return body, False
 
 
 def _join_wrapped_result_rows(body: str, headings: frozenset[str]) -> str:
@@ -462,8 +512,7 @@ def _join_wrapped_result_rows(body: str, headings: frozenset[str]) -> str:
                 continue
 
         row.append(line)
-        # A pipe is escaped only after an odd number of backslashes.
-        pipes += len(re.findall(r"(?<!\\)(?:\\\\)*\|", line))
+        pipes += len(_UNESCAPED_PIPE.findall(line))
         if pipes < width:
             continue
         if pipes == width and len(row) > 1:
@@ -652,6 +701,8 @@ def _limit_result_lists(
         value = limited.get(key)
         if isinstance(value, list) and key != "available_transcripts":
             limited[key] = value[:result_limit]
+            if key == "transcript" and len(value) > result_limit:
+                limited["transcript_truncated"] = True
     return limited
 
 

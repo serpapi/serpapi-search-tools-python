@@ -232,13 +232,14 @@ def youtube_transcript(
     timeout: float | None = None,
     mode: SearchResultMode | str = SearchResultMode.COMPACT,
     response_format: SearchResultFormat | str = SearchResultFormat.MARKDOWN,
-    result_limit: int | None = None,
+    result_limit: int | None = 200,
     name: str = "youtube_transcript",
 ) -> Any:
     """Read timestamped transcript segments by YouTube ID or URL and optional language code.
 
-    ``result_limit`` caps transcript segments, not language choices. By default
-    the whole transcript is returned. YouTube may fall back to another language.
+    The default returns up to 200 segments, without limiting language choices.
+    A notice indicates when segments were omitted. Set ``result_limit=None``
+    for all segments. YouTube may fall back to another language.
     """
     runtime = SearchRuntime(
         api_key=api_key,
@@ -269,6 +270,8 @@ def youtube_transcript(
         required=["video_id"],
     )
     description = "Read a YouTube video's timestamped transcript when available."
+    if result_limit is not None:
+        description += f" Segment limit: {result_limit}. Truncated results are marked."
     if include_examples:
         description += " Example: video_id='aircAruvnKk', language_code='en'."
     return as_provider_tool(ToolDefinition(transcript, name, description, schema), provider)

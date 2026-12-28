@@ -49,7 +49,7 @@ pytestmark = pytest.mark.openai_compat_llm
         (
             "product_details",
             {"product_id": "123456"},
-            {"engine": "google_product", "product_id": "123456"},
+            {"engine": "google_product", "product_id": "123456", "offer_view": 1},
         ),
         (
             "place_details",

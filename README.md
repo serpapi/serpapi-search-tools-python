@@ -276,7 +276,7 @@ Every constructor accepts:
 | `mode`             | Result detail level; compact mode is the default, while full mode keeps supporting sections and all fields on retained results |
 | `response_format`  | Output serialization; Markdown is the default, while `SearchResultFormat.JSON` returns compact or full JSON text |
 
-List searches, reviews and transcripts accept `result_limit` in either mode. Set it to `None` to keep all results. AI answers and individual place and product details stay intact. For `web_crawl`, use `default_params={"max_pages": 3}` to bound the number of pages fetched.
+List searches, reviews and transcripts accept `result_limit` in either mode. `youtube_transcript` returns the first 200 segments by default and marks partial transcripts. Set `result_limit=None` to keep all results. AI answers and individual place and product details stay intact. For `web_crawl`, use `default_params={"max_pages": 3}` to bound the number of pages fetched.
 
 `web_search` and `shopping_search` also accept `allowed_engines` and `default_engine`. The tool offers only the engine values you configure.
 

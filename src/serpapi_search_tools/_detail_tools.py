@@ -32,6 +32,8 @@ def product_details(
 
     Pass exactly one of ``product_id`` or ``page_token``. Use full JSON
     from ``shopping_search`` for the ``immersive_product_page_token``.
+    ID lookups request the offer view for ratings, reviews and variants
+    when available. Set ``default_params={"offer_view": 0}`` to opt out.
     """
     runtime = SearchRuntime(
         api_key=api_key,
@@ -48,13 +50,16 @@ def product_details(
             raise ValueError("Provide exactly one of product_id or page_token.")
         field = "page_token" if page_token is not None else "product_id"
         value = require_nonempty({"product_id": product_id, "page_token": page_token}, field)
+        typed_params: dict[str, Any] = {field: value}
+        if field == "product_id" and "offer_view" not in (runtime.default_params or {}):
+            typed_params["offer_view"] = 1
 
         def validate(params: dict[str, Any]) -> None:
             if {"product_id", "page_token"}.issubset(params):
                 raise ValueError("Conflicting product identifiers in default parameters.")
 
         return runtime.execute(
-            engine="google_product", typed_params={field: value}, validator=validate
+            engine="google_product", typed_params=typed_params, validator=validate
         )
 
     schema = object_schema(

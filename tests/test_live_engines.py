@@ -91,6 +91,11 @@ def test_live_engine(
         args["location"] = "Austin, TX"
     encoded = _invoke(factory, args, **options)
     _check_output(encoded, fmt, mode, engine, section, limited=factory is not tools.ai_search)
+    if factory is tools.youtube_transcript:
+        if fmt == "json":
+            assert json.loads(encoded)["transcript_truncated"] is True
+        else:
+            assert "Transcript truncated: showing 2 of " in encoded
     if fmt == "json" and mode == "full":
         params = json.loads(encoded)["search_parameters"]
         if factory is not tools.youtube_transcript:
@@ -123,6 +128,8 @@ def test_live_product_follow_up(products, field, fmt, mode):
     arg = "page_token" if field == "immersive_product_page_token" else "product_id"
     encoded = _invoke(tools.product_details, {arg: value}, response_format=fmt, mode=mode)
     _check_output(encoded, fmt, mode, "google_product", "product_results", limited=False)
+    if arg == "product_id" and fmt == "json" and mode == "full":
+        assert json.loads(encoded)["search_parameters"]["offer_view"] is True
 
 
 @pytest.fixture(scope="module")

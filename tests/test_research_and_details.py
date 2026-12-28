@@ -40,7 +40,7 @@ from tests.test_query_tools import FailIfCalledClient
             "product_details",
             "google_product",
             {"product_id": "1"},
-            {"product_id": "1"},
+            {"product_id": "1", "offer_view": 1},
             "product_results",
         ),
     ],
@@ -68,6 +68,18 @@ def test_tool_routes_and_preserves_primary_output(name, engine, args, native, se
     assert "first" in result and "last" not in result
     assert ("extra" in result) == (mode == "full")
     assert "engine" not in inspect.signature(tool).parameters
+
+
+@pytest.mark.parametrize(("defaults", "offer_view"), [({"offer_view": 0}, 0), ({"gl": "us"}, 1)])
+def test_product_id_merges_offer_view_with_defaults(defaults, offer_view):
+    client = JsonClient({"product_results": {"title": "Grinder"}})
+    tool = tools.product_details(
+        provider="function", client=client, response_format="json", default_params=defaults
+    )
+    tool(product_id="1")
+    assert client.calls == [
+        {"engine": "google_product", "product_id": "1", **defaults, "offer_view": offer_view}
+    ]
 
 
 @pytest.mark.parametrize("mode", ["compact", "full"])
@@ -115,6 +127,70 @@ def test_wrapped_text_after_limit_does_not_leak_remaining_results(factory, args,
     )
     result = factory(provider="function", client=client, result_limit=1)(**args)
     assert "First" in result and "Second" not in result and "Third" not in result
+    assert "Transcript truncated" not in result
+
+
+@pytest.mark.parametrize(
+    ("options", "limit"), [({}, 200), ({"result_limit": 5}, 5), ({"result_limit": None}, None)]
+)
+def test_transcript_description_discloses_only_finite_limits(options, limit):
+    read = tools.youtube_transcript(provider="function", **options)
+    assert "result_limit" not in inspect.signature(read).parameters
+    if limit is None:
+        assert "Segment limit" not in read.__doc__
+    else:
+        assert f"Segment limit: {limit}." in read.__doc__
+
+
+def test_full_transcript_preserves_original_markdown_when_uncut():
+    body = (
+        "---\nengine: youtube_video_transcript\n---\n"
+        "## Transcript\n\n| Time | Text |\n| --- | --- |\n"
+        "| 0 | Q&A at AT&T |\n| 1 | I <3 this |\n\n"
+        "## Source\n\nhttps://example.org/watch?v=aircAruvnKk&lang=en\n"
+    ).replace("\n", "\r\n")
+    read = tools.youtube_transcript(provider="function", client=MarkdownClient(body), mode="full")
+    assert read(video_id="aircAruvnKk") == body
+
+
+@pytest.mark.parametrize("mode", ["compact", "full"])
+@pytest.mark.parametrize(
+    ("index", "uneven"),
+    [
+        (1, "| 1 | left | right |"),
+        (1, "| 1 |"),
+        (250, "| 250 | `a | b` |"),
+        (250, "| 250 | left | right\ncontinued |"),
+        (250, "| 250 |\ncontinued |"),
+        (250, "| 250 | no closing pipe"),
+        (250, "| 250 | escaped \\|\ncontinued |"),
+        (299, "| 299 | no closing pipe"),
+    ],
+)
+def test_uneven_markdown_rows_cannot_bypass_transcript_limit(mode, index, uneven):
+    rows = [f"| {i} | Segment {i} |" for i in range(300)]
+    rows[index] = uneven
+    body = (
+        "## Transcript\n\n| Time | Text |\n| --- | --- |\n"
+        + "\n".join(rows)
+        + "\n\n## Available Transcripts\n\n| Language |\n| --- |\n| English |\n| Spanish |\n"
+    )
+    read = tools.youtube_transcript(provider="function", client=MarkdownClient(body), mode=mode)
+    result = read(video_id="kCc8FmEb1nY")
+    assert "Transcript truncated: showing 200 of 300 segments." in result
+    transcript = result.split("## Available Transcripts")[0]
+    assert [line for line in transcript.splitlines() if line.startswith("| ")][2:] == rows[:200]
+    assert "English" in result and "Spanish" in result
+
+
+def test_transcript_limit_counts_rows_before_parsing_inline_markdown():
+    client = MarkdownClient(
+        "## Transcript\n\nTime | Text\n--- | ---\n0 | `a | b\n1 | omitted\n2 | closing `\n"
+    )
+    read = tools.youtube_transcript(provider="function", client=client, result_limit=1)
+    result = read(video_id="aircAruvnKk")
+    assert "Transcript truncated: showing 1 of 3 segments." in result
+    assert "omitted" not in result and "closing" not in result
 
 
 @pytest.mark.parametrize("mode", ["compact", "full"])
@@ -131,6 +207,7 @@ def test_markdown_transcript_limits_wrapped_segments_but_not_languages(mode):
         {"engine": "youtube_video_transcript", "v": "aircAruvnKk", "output": "md"}
     ]
     assert "Hello world" in result and "Omitted" not in result
+    assert "Transcript truncated: showing 1 of 2 segments." in result
     assert "English" in result and "Spanish" in result
     assert ("extra" in result) == (mode == "full")
 
@@ -180,7 +257,43 @@ def test_transcript_extracts_id_and_preserves_language_options(value):
     assert client.calls == [
         {"engine": "youtube_video_transcript", "v": "aircAruvnKk", "language_code": "es"}
     ]
-    assert result == {"transcript": [{"start_ms": 0}], "available_transcripts": languages}
+    assert result == {
+        "transcript": [{"start_ms": 0}],
+        "available_transcripts": languages,
+        "transcript_truncated": True,
+    }
+
+
+@pytest.mark.parametrize("mode", ["compact", "full"])
+@pytest.mark.parametrize("fmt", ["json", "markdown"])
+@pytest.mark.parametrize(
+    ("total", "options", "shown"),
+    [(199, {}, 199), (200, {}, 200), (201, {}, 200), (201, {"result_limit": None}, 201)],
+)
+def test_transcript_notifies_only_when_segments_are_omitted(mode, fmt, total, options, shown):
+    if fmt == "json":
+        client = JsonClient({"transcript": [{"start_ms": i} for i in range(total)]})
+    else:
+        rows = "".join(f"| Segment {i} |\n" for i in range(total))
+        client = MarkdownClient(f"## Transcript\n\n| Text |\n| --- |\n{rows}")
+    read = tools.youtube_transcript(
+        provider="function", client=client, mode=mode, response_format=fmt, **options
+    )
+    result = read(video_id="kCc8FmEb1nY")
+    if fmt == "json":
+        data = json.loads(result)
+        assert [row["start_ms"] for row in data["transcript"]] == list(range(shown))
+        if shown < total:
+            assert data["transcript_truncated"] is True
+        else:
+            assert "transcript_truncated" not in data
+    else:
+        assert result.count("| Segment ") == shown
+        assert f"| Segment {shown - 1} |" in result
+        if shown < total:
+            assert f"Transcript truncated: showing {shown} of {total} segments." in result
+        else:
+            assert "Transcript truncated" not in result
 
 
 @pytest.mark.parametrize(

@@ -154,7 +154,7 @@ All tools default to `SearchResultMode.COMPACT`. For search tools, compact mode 
 | `hotels_search` | `20` |
 | `travel_explore_search` | `50` |
 | `scholar_search`, `forums_search`, `jobs_search`, `place_reviews` | `10` |
-| `youtube_transcript` | `None` (all segments; language options are not limited) |
+| `youtube_transcript` | `200` segments (language options are not limited) |
 
 | Tool | Compact result families |
 | --- | --- |
@@ -173,7 +173,7 @@ All tools default to `SearchResultMode.COMPACT`. For search tools, compact mode 
 | `place_details` | `place_results` |
 | `place_reviews` | `reviews` |
 | `product_details` | `product_results` |
-| `youtube_transcript` | `transcript`, `available_transcripts` |
+| `youtube_transcript` | `transcript`, `available_transcripts`, `transcript_truncated` when segments are omitted |
 | `maps_search` | `local_results`; exact-place responses use `place_results` |
 | `images_search` | `images_results` |
 | `shopping_search` | `shopping_results` for Google Shopping; `organic_results` for Amazon, Walmart, and eBay |

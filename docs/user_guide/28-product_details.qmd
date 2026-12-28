@@ -7,8 +7,13 @@ guide-section: Search tools
 
 Pass a Google Shopping `product_id` to the
 [Google Product API](https://serpapi.com/google-product-api) for product details.
+ID lookups request `offer_view=1` by default so a single call can include
+ratings, reviews and variants when available. Set `default_params={"offer_view": 0}`
+to request the basic product page instead.
+
 For a specific offer, pass `immersive_product_page_token` as `page_token`
-instead. Only full JSON from [`shopping_search`](shopping_search.html) retains
+instead. Token lookups already return the offer view. Only full JSON from
+[`shopping_search`](shopping_search.html) retains
 the token. Do not use another marketplace's identifiers.
 
 ```python
