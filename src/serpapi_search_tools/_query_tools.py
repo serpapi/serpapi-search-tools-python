@@ -22,6 +22,7 @@ class WebSearchEngine(str, Enum):
 
     GOOGLE = "google"
     GOOGLE_LIGHT = "google_light"
+    SEARCH_INDEX = "search_index"
     BING = "bing"
     YAHOO = "yahoo"
     DUCKDUCKGO = "duckduckgo"
@@ -39,6 +40,7 @@ class ShoppingSearchEngine(str, Enum):
 WEB_QUERY_PARAM_BY_ENGINE: Mapping[str, str] = {
     "google": "q",
     "google_light": "q",
+    "search_index": "q",
     "bing": "q",
     "yahoo": "p",
     "duckduckgo": "q",
@@ -66,6 +68,7 @@ _VERTICAL_HINTS: Mapping[str, str] = {
     "google_travel_explore": "travel_explore_search",
     "google": "web_search",
     "google_light": "web_search",
+    "search_index": "web_search",
     "bing": "web_search",
     "yahoo": "web_search",
     "duckduckgo": "web_search",
@@ -320,6 +323,7 @@ def web_search(
         engine_purposes={
             "google": "rich results",
             "google_light": "fast results",
+            "search_index": "SerpApi web index",
             "bing": "web index",
             "yahoo": "web index",
             "duckduckgo": "web index",

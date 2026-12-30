@@ -5,9 +5,9 @@ guide-section: Search tools
 
 # Web search with `web_search`
 
-`web_search` gives an agent general webpages from Google, Google Light, Bing,
-Yahoo, or DuckDuckGo. It is the best default for research that does not require
-a specialized result type.
+`web_search` gives an agent general webpages from Google, Google Light, SerpApi
+Search Index, Bing, Yahoo, or DuckDuckGo. It is the best default for research
+that does not require a specialized result type.
 
 ## When to use it
 
@@ -36,17 +36,17 @@ With one supported SDK installed, `tool` is native to that SDK.
 | Field | Type | Required | Meaning |
 | --- | --- | --- | --- |
 | `query` | string | yes | The words or question to search for |
-| `engine` | enum | no | Search source: `google_light`, `google`, `bing`, `yahoo`, or `duckduckgo`; omit for the configured default |
+| `engine` | enum | no | Search source: `google_light`, `google`, `search_index`, `bing`, `yahoo`, or `duckduckgo`; omit for the configured default |
 
 The package maps the friendly `query` field to each engine's native parameter:
-Google, Google Light, Bing, and DuckDuckGo use `q`; Yahoo uses `p`.
+Yahoo uses `p`; all other supported engines use `q`.
 
 ## Configure the tool
 
 | Constructor option | Default | Use it for |
 | --- | --- | --- |
 | `provider` | `"auto"` | Detect the installed SDK, or select an explicit SDK in multi-SDK environments |
-| `allowed_engines` | all five engines | Restrict the enum visible to the model |
+| `allowed_engines` | all supported engines | Restrict the enum visible to the model |
 | `default_engine` | `google_light` when allowed | Choose the engine used when the model omits `engine` |
 | `default_params` | `None` | Fix engine parameters such as locale, filters, or pagination in application code |
 | `mode` | `compact` | Return the main web result sections; use `SearchResultMode.FULL` to keep supporting sections and all fields on retained results |
@@ -104,8 +104,7 @@ Result sections are optional. Use `mode=SearchResultMode.FULL` when application 
 
 - Adding a vertical engine such as `google_news` to `allowed_engines`. Use its
   dedicated constructor instead.
-- Applying Google-only `default_params` while Bing, Yahoo, or DuckDuckGo is
-  still allowed.
+- Applying Google-only `default_params` while other engines are still allowed.
 - Setting `engine` inside `default_params`. Choose available engines with
   `allowed_engines` and `default_engine`.
 - Combining incompatible location fields. The package catches common conflicts,
@@ -115,6 +114,7 @@ Result sections are optional. Use `mode=SearchResultMode.FULL` when application 
 
 - [Google Search API](https://serpapi.com/search-api)
 - [Google Light Search API](https://serpapi.com/google-light-api)
+- [Search Index API](https://serpapi.com/search-index-api)
 - [Bing Search API](https://serpapi.com/bing-search-api)
 - [Yahoo Search API](https://serpapi.com/yahoo-search-api)
 - [DuckDuckGo Search API](https://serpapi.com/duckduckgo-search-api)
