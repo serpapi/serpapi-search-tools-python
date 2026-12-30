@@ -4,6 +4,7 @@ import json
 import os
 from collections.abc import Callable, Iterable, Mapping
 from datetime import date, timedelta
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -24,7 +25,7 @@ from serpapi_search_tools import (
     videos_search,
     web_search,
 )
-from tests.live_contracts import LIVE_PARAMETER_CASES, LiveParameterCase
+from tests.live_contracts import LIVE_PARAMETER_CASES, LiveParameterCase, run_live_search
 
 pytestmark = pytest.mark.live
 
@@ -259,15 +260,16 @@ def test_live_full_markdown_honors_result_limit_and_preserves_context(
 
 def test_live_one_way_flight_uses_type_two() -> None:
     outbound, _ = _future_dates()
-    encoded = flights_search(
-        provider="function",
+    encoded = run_live_search(
+        flights_search,
+        {
+            "departure_id": "lax",
+            "arrival_id": "aus",
+            "outbound_date": outbound,
+            "travel_class": TravelClass.ECONOMY,
+        },
         mode=SearchResultMode.FULL,
         response_format=SearchResultFormat.JSON,
-    )(
-        departure_id="lax",
-        arrival_id="aus",
-        outbound_date=outbound,
-        travel_class=TravelClass.ECONOMY,
     )
     result = _decode_success(encoded, "flights-one-way", expect_full=True)
     parameters = result["search_parameters"]
@@ -280,12 +282,13 @@ def test_live_one_way_flight_uses_type_two() -> None:
 
 
 def test_live_unicode_query_round_trips() -> None:
-    encoded = web_search(
-        provider="function",
+    encoded = run_live_search(
+        web_search,
+        {"query": UNICODE_QUERY},
         allowed_engines=["google_light"],
         mode=SearchResultMode.FULL,
         response_format=SearchResultFormat.JSON,
-    )(query=UNICODE_QUERY)
+    )
     result = _decode_success(encoded, "unicode-google-light", expect_full=True)
 
     assert result["search_parameters"]["q"] == UNICODE_QUERY
@@ -302,25 +305,24 @@ def test_each_public_tool_returns_nonempty_compact_results_live(
         for key, value in case.arguments.items()
     }
     factories: dict[str, Callable[..., Any]] = {
-        "web_search": lambda **kwargs: web_search(allowed_engines=["google_light"], **kwargs),
+        "web_search": partial(web_search, allowed_engines=["google_light"]),
         "news_search": news_search,
         "maps_search": maps_search,
         "images_search": images_search,
-        "shopping_search": lambda **kwargs: shopping_search(
-            allowed_engines=["google_shopping"], **kwargs
-        ),
+        "shopping_search": partial(shopping_search, allowed_engines=["google_shopping"]),
         "videos_search": videos_search,
         "hotels_search": hotels_search,
         "flights_search": flights_search,
         "travel_explore_search": travel_explore_search,
     }
-    tool = factories[case.factory](
-        provider="function",
+    encoded = run_live_search(
+        factories[case.factory],
+        arguments,
         default_params=case.default_params,
         response_format=SearchResultFormat.JSON,
         result_limit=case.result_limit,
     )
-    result = _decode_success(tool(**arguments), f"docs-{case.id}")
+    result = _decode_success(encoded, f"docs-{case.id}")
 
     if case.factory == "flights_search":
         primary_results = _primary_results(result, "best_flights")
@@ -418,95 +420,46 @@ def _call_live_case(
     result_limit: int | None = None,
 ) -> str:
     outbound, returning = _future_dates()
-    options: dict[str, Any] = {
-        "provider": "function",
-        "mode": mode,
-        "result_limit": result_limit,
-    }
+    options: dict[str, Any] = {"mode": mode, "result_limit": result_limit}
     if response_format is not None:
         options["response_format"] = response_format
-    calls: dict[str, tuple[Any, dict[str, Any]]] = {
-        "web-google": (
-            web_search(
-                allowed_engines=["google"],
-                **options,
-            ),
-            {"query": "SerpApi"},
-        ),
+    calls: dict[str, tuple[Callable[..., Any], dict[str, Any]]] = {
+        "web-google": (partial(web_search, allowed_engines=["google"]), {"query": "SerpApi"}),
         "web-google-light": (
-            web_search(
-                allowed_engines=["google_light"],
-                **options,
-            ),
+            partial(web_search, allowed_engines=["google_light"]),
             {"query": "SerpApi"},
         ),
-        "web-yahoo": (
-            web_search(
-                allowed_engines=["yahoo"],
-                **options,
-            ),
-            {"query": "SerpApi"},
-        ),
-        "web-bing": (
-            web_search(
-                allowed_engines=["bing"],
-                **options,
-            ),
-            {"query": "SerpApi"},
-        ),
+        "web-yahoo": (partial(web_search, allowed_engines=["yahoo"]), {"query": "SerpApi"}),
+        "web-bing": (partial(web_search, allowed_engines=["bing"]), {"query": "SerpApi"}),
         "web-duckduckgo": (
-            web_search(
-                allowed_engines=["duckduckgo"],
-                **options,
-            ),
+            partial(web_search, allowed_engines=["duckduckgo"]),
             {"query": "SerpApi"},
         ),
-        "news": (
-            news_search(**options),
-            {"query": "technology"},
-        ),
+        "news": (news_search, {"query": "technology"}),
         "maps": (
-            maps_search(**options),
+            maps_search,
             {"query": "coffee", "location": "Austin, Texas", "zoom": 12, "nearby": True},
         ),
-        "images": (
-            images_search(**options),
-            {"query": "latte art"},
-        ),
+        "images": (images_search, {"query": "latte art"}),
         "shopping-google": (
-            shopping_search(
-                allowed_engines=["google_shopping"],
-                **options,
-            ),
+            partial(shopping_search, allowed_engines=["google_shopping"]),
             {"query": "coffee grinder"},
         ),
         "shopping-amazon": (
-            shopping_search(
-                allowed_engines=["amazon"],
-                **options,
-            ),
+            partial(shopping_search, allowed_engines=["amazon"]),
             {"query": "coffee grinder"},
         ),
         "shopping-walmart": (
-            shopping_search(
-                allowed_engines=["walmart"],
-                **options,
-            ),
+            partial(shopping_search, allowed_engines=["walmart"]),
             {"query": "coffee grinder"},
         ),
         "shopping-ebay": (
-            shopping_search(
-                allowed_engines=["ebay"],
-                **options,
-            ),
+            partial(shopping_search, allowed_engines=["ebay"]),
             {"query": "coffee grinder"},
         ),
-        "videos": (
-            videos_search(**options),
-            {"query": "latte art"},
-        ),
+        "videos": (videos_search, {"query": "latte art"}),
         "hotels": (
-            hotels_search(**options),
+            hotels_search,
             {
                 "query": "hotels in Austin",
                 "check_in_date": outbound,
@@ -517,7 +470,7 @@ def _call_live_case(
             },
         ),
         "flights": (
-            flights_search(**options),
+            flights_search,
             {
                 "departure_id": "lax",
                 "arrival_id": "aus",
@@ -527,15 +480,15 @@ def _call_live_case(
             },
         ),
         "travel-explore": (
-            travel_explore_search(**options),
+            travel_explore_search,
             {
                 "departure_id": "LAX",
                 "arrival_area_id": "/m/0852h",
             },
         ),
     }
-    tool, arguments = calls[case]
-    return tool(**arguments)
+    factory, arguments = calls[case]
+    return run_live_search(factory, arguments, **options)
 
 
 def _markdown_table_row_count(markdown: str, heading: str) -> int:

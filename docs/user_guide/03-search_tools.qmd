@@ -11,7 +11,7 @@ provide the required information.
 
 | If your agent needs to... | Use | SerpApi engine(s) | Required inputs |
 | --- | --- | --- | --- |
-| Research general websites | [`web_search`](web_search.html) | `google`, `google_light`, `bing`, `yahoo`, `duckduckgo` | `query` |
+| Research general websites | [`web_search`](web_search.html) | `google`, `google_light`, `search_index`, `bing`, `yahoo`, `duckduckgo` | `query` |
 | Discover URLs on a website | [`web_map`](web_map.html) | `extract` (map) | `url` |
 | Read multiple pages on a website | [`web_crawl`](web_crawl.html) | `extract` (crawl) | `url` |
 | Read a public page | [`web_fetch`](web_fetch.html) | `extract` | `url` |

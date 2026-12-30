@@ -5,8 +5,10 @@ description: Give a CrewAI agent live SerpApi search.
 
 # CrewAI
 
-Call a search constructor and place the resulting tool directly on a CrewAI
-`Agent`.
+The PyPI package creates native `crewai.tools.BaseTool` objects. Pass them
+directly to a CrewAI `Agent`; you don't need an AMP account or an installation
+from the AMP Tool Repository. The [trip planner cookbook](https://github.com/serpapi/serpapi-search-tools-python/tree/main/cookbook/crewai)
+shows flight, hotel, and maps tools on the same research agent.
 
 ## Install
 

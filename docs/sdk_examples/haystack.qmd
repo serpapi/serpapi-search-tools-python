@@ -5,7 +5,18 @@ description: Add live SerpApi search to a Haystack Agent.
 
 # Haystack
 
-Call a search constructor and add the resulting tool to a Haystack `Agent`.
+Each constructor returns a native `haystack.tools.Tool`. Add it to a Haystack
+`Agent`, or call its `invoke` method without a model:
+
+```python
+from serpapi_search_tools import news_search
+
+news = news_search(provider="haystack", result_limit=3)
+print(news.invoke(query="Python packaging"))
+```
+
+Direct invocation only needs a SerpApi key. The agent example below also uses
+an OpenAI key.
 
 ## Install
 
@@ -65,3 +76,6 @@ local_search = maps_search(
 ```
 
 Replace the example tool with `local_search` when every request is local.
+
+The [weekly newsletter cookbook](https://github.com/serpapi/serpapi-search-tools-python/tree/main/cookbook/haystack)
+uses separate news and web tools to find stories and check their sources.

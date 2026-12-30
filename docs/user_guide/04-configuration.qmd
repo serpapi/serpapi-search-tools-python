@@ -163,6 +163,7 @@ All tools default to `SearchResultMode.COMPACT`. For search tools, compact mode 
 | `web_crawl` | `pages` |
 | `web_search` with Google | `answer_box`, `knowledge_graph`, `ai_overview`, `organic_results` |
 | `web_search` with Google Light | `answer_box`, `knowledge_graph`, `organic_results`, `related_questions`, `related_searches`, `top_stories` |
+| `web_search` with Search Index | `knowledge_graph`, `organic_results` |
 | `web_search` with Bing | `answer_box`, `knowledge_graph`, `copilot_answer`, `organic_results` |
 | `web_search` with Yahoo | `answer_box`, `knowledge_graph`, `organic_results` |
 | `web_search` with DuckDuckGo | `knowledge_graph`, `organic_results` |

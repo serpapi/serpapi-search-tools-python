@@ -101,6 +101,7 @@ _COMPACT_RESULT_KEYS_BY_ENGINE: Mapping[str, tuple[str, ...]] = {
     "google_maps_reviews": ("reviews",),
     "google": ("answer_box", "knowledge_graph", "ai_overview", "organic_results"),
     "google_light": _GOOGLE_LIGHT_RESULT_KEYS,
+    "search_index": ("knowledge_graph", "organic_results"),
     "bing": ("answer_box", "knowledge_graph", "copilot_answer", "organic_results"),
     "yahoo": ("answer_box", "knowledge_graph", "organic_results"),
     "duckduckgo": ("knowledge_graph", "organic_results"),
@@ -139,6 +140,7 @@ _COMPACT_MARKDOWN_HEADINGS_BY_ENGINE: Mapping[str, tuple[str, ...]] = {
         "Related Searches",
         "Top Stories",
     ),
+    "search_index": ("Knowledge Graph", "Organic Results"),
     "bing": ("Answer Box", "Knowledge Graph", "Copilot Answer", "Organic Results"),
     "yahoo": ("Answer Box", "Knowledge Graph", "Organic Results"),
     "duckduckgo": ("Knowledge Graph", "Organic Results"),
@@ -176,6 +178,7 @@ _LIMITED_MARKDOWN_HEADINGS_BY_ENGINE: Mapping[str, frozenset[str]] = {
     "google_light": frozenset(
         {"Organic Results", "Related Questions", "Related Searches", "Top Stories"}
     ),
+    "search_index": frozenset({"Organic Results"}),
     "bing": frozenset({"Organic Results"}),
     "yahoo": frozenset({"Organic Results"}),
     "duckduckgo": frozenset({"Organic Results"}),
@@ -402,6 +405,12 @@ def _sanitized_provider_error(exc: Exception, *, api_key: str | None) -> str:
     return message
 
 
+# Search Index can emit blank-line-delimited results with a title and URL on separate lines.
+_SEARCH_INDEX_MARKDOWN_RESULT = re.compile(
+    r"(?:\A(?:\r?\n)*|(?<=\n\n)|(?<=\r\n\r\n))[^\r\n]+\r?\nhttps?://\S+"
+)
+
+
 def _format_markdown_result(
     result: str,
     *,
@@ -417,6 +426,13 @@ def _format_markdown_result(
     if wrapped_headings:
         result = result.replace("\r\n", "\n").replace("\r", "\n")
     frontmatter, body = _split_markdown_frontmatter(result)
+    if engine == "search_index" and _SEARCH_INDEX_MARKDOWN_RESULT.match(body):
+        if result_limit is not None:
+            for index, entry in enumerate(_SEARCH_INDEX_MARKDOWN_RESULT.finditer(body)):
+                if index == result_limit:
+                    body = f"{body[: entry.start()].rstrip()}\n"
+                    break
+        return body.lstrip("\r\n") if mode is SearchResultMode.COMPACT else f"{frontmatter}{body}"
     if engine == "google_ai_mode":
         # The answer can be free-form prose followed by a references section.
         return body.lstrip("\n")
@@ -427,6 +443,7 @@ def _format_markdown_result(
         result_limit = None
     elif wrapped_headings:
         body = _join_wrapped_result_rows(body, wrapped_headings)
+
     parser = mistune.create_markdown(renderer=None, plugins=["table"])
     tokens, state = parser.parse(body)
     if not isinstance(tokens, list):
@@ -524,14 +541,14 @@ def _join_wrapped_result_rows(body: str, headings: frozenset[str]) -> str:
     return "\n".join(output + row)
 
 
+_FRONTMATTER_PATTERN = re.compile(r"\A---\r?\n[\s\S]*?\r?\n---\r?\n")
+
+
 def _split_markdown_frontmatter(result: str) -> tuple[str, str]:
-    if not result.startswith("---\n"):
+    match = _FRONTMATTER_PATTERN.match(result)
+    if match is None:
         return "", result
-    closing = result.find("\n---\n", 4)
-    if closing < 0:
-        return "", result
-    body_start = closing + len("\n---\n")
-    return result[:body_start], result[body_start:]
+    return match.group(0), result[match.end() :]
 
 
 def _transform_markdown_tokens(
