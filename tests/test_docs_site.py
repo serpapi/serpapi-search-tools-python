@@ -33,6 +33,17 @@ def _supported_sdk_example_pages() -> tuple[str, ...]:
 SUPPORTED_SDK_EXAMPLE_PAGES = _supported_sdk_example_pages()
 
 TOOL_DOCS = {
+    "ai_search": ("ai_search.qmd", {"https://serpapi.com/google-ai-mode-api"}),
+    "forums_search": ("forums_search.qmd", {"https://serpapi.com/google-forums-api"}),
+    "jobs_search": ("jobs_search.qmd", {"https://serpapi.com/google-jobs-api"}),
+    "scholar_search": ("scholar_search.qmd", {"https://serpapi.com/google-scholar-api"}),
+    "youtube_transcript": (
+        "youtube_transcript.qmd",
+        {"https://serpapi.com/youtube-video-transcript"},
+    ),
+    "product_details": ("product_details.qmd", {"https://serpapi.com/google-product-api"}),
+    "place_details": ("place_details.qmd", {"https://serpapi.com/google-maps-api"}),
+    "place_reviews": ("place_reviews.qmd", {"https://serpapi.com/google-maps-reviews-api"}),
     "web_map": ("web_map.qmd", {"https://serpapi.com/extract-api"}),
     "web_crawl": ("web_crawl.qmd", {"https://serpapi.com/extract-api"}),
     "web_fetch": ("web_fetch.qmd", {"https://serpapi.com/extract-api"}),

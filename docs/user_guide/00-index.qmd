@@ -75,10 +75,16 @@ contains several supported SDKs, select one explicitly. For example, use
 | Discover URLs on a website | [`web_map`](user-guide/web_map.html) |
 | Read several linked pages on a website | [`web_crawl`](user-guide/web_crawl.html) |
 | Current reporting | [`news_search`](user-guide/news_search.html) |
+| Academic publications | [`scholar_search`](user-guide/scholar_search.html) |
+| Community discussions | [`forums_search`](user-guide/forums_search.html) |
+| Job listings | [`jobs_search`](user-guide/jobs_search.html) |
+| AI answers and their sources | [`ai_search`](user-guide/ai_search.html) |
 | Places and local businesses | [`maps_search`](user-guide/maps_search.html) |
+| One business and its reviews | [`place_details`](user-guide/place_details.html), [`place_reviews`](user-guide/place_reviews.html) |
 | Images and source pages | [`images_search`](user-guide/images_search.html) |
 | Products and marketplace listings | [`shopping_search`](user-guide/shopping_search.html) |
-| YouTube videos, channels, and playlists | [`videos_search`](user-guide/videos_search.html) |
+| Product information and offers | [`product_details`](user-guide/product_details.html) |
+| Videos and YouTube transcripts | [`videos_search`](user-guide/videos_search.html), [`youtube_transcript`](user-guide/youtube_transcript.html) |
 | Hotel availability for known dates | [`hotels_search`](user-guide/hotels_search.html) |
 | Flights for a known route and date | [`flights_search`](user-guide/flights_search.html) |
 | Destination ideas from a departure point | [`travel_explore_search`](user-guide/travel_explore_search.html) |

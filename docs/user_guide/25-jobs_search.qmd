@@ -1,0 +1,19 @@
+---
+title: Job search
+guide-section: Search tools
+---
+
+# Find listings with `jobs_search`
+
+Use `query` for a job title, employer or skills. The optional `location`
+sets the search origin for [Google Jobs](https://serpapi.com/google-jobs-api).
+
+```python
+from serpapi_search_tools import jobs_search
+
+jobs = jobs_search(provider="function", result_limit=5)
+print(jobs(query="software engineer", location="Austin, TX"))
+```
+
+Compact JSON keeps `jobs_results`. Salary, job type and application links
+vary by listing. Do not combine `location` with `uule` in `default_params`.

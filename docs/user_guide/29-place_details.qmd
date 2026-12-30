@@ -1,0 +1,26 @@
+---
+title: Place details
+guide-section: Search tools
+---
+
+# Inspect a place with `place_details`
+
+Pass the `place_id` of a specific business or landmark, not its name. Use
+[`maps_search`](maps_search.html) with JSON output for Google Maps IDs.
+
+```python
+import json
+from serpapi_search_tools import maps_search, place_details
+
+find = maps_search(provider="function", response_format="json")
+details = place_details(provider="function")
+places = json.loads(find(query="coffee in Austin, TX")).get("local_results", [])
+for place in places:
+    if identifier := place.get("place_id"):
+        print(details(place_id=identifier))
+        break
+```
+
+Compact JSON keeps the [Google Maps](https://serpapi.com/google-maps-api)
+`place_results` object. For customer feedback, pass the same ID to
+[`place_reviews`](place_reviews.html).

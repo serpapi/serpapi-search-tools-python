@@ -8,6 +8,8 @@ uv run --isolated --no-project --with . --with python-dotenv examples/direct_ext
 uv run --isolated --no-project --with . --with python-dotenv examples/direct_extract.py crawl https://www.python.org/about/
 uv run --isolated --no-project --with serpapi-search-tools --with python-dotenv examples/direct_travel.py
 uv run --isolated --no-project --with serpapi-search-tools --with python-dotenv examples/direct_multi_search.py
+uv run --isolated --no-project --with . --with python-dotenv examples/direct_research.py papers "battery recycling"
+uv run --isolated --no-project --with . --with python-dotenv examples/direct_research.py place "coffee in Austin, TX"
 uv run --isolated --no-project --with serpapi-search-tools --with python-dotenv examples/direct_marketplace_comparison.py
 uv run --isolated --no-project --with serpapi-search-tools --with python-dotenv examples/direct_regioned_search.py
 uv run --isolated --no-project --with serpapi-search-tools --with python-dotenv examples/direct_cached_search.py
@@ -23,6 +25,7 @@ to `.env`, or export values in your shell. You always need `SERPAPI_API_KEY` or
 | `direct_extract.py` | Read one page, discover URLs, or crawl up to two pages | none | Web fetch, map, and crawl |
 | `direct_travel.py` | Structured travel calls | none | Hotels, flights, and travel explore |
 | `direct_multi_search.py` | Multi-vertical research | none | Web, news, maps, and shopping |
+| `direct_research.py` | Select `papers`, `forums`, `jobs`, `ai`, `video`, `place` or `product` and a query | none | Research, transcripts, place details and reviews, product details |
 | `direct_marketplace_comparison.py` | Normalize marketplace results | none | Google Shopping, Amazon, Walmart, and eBay |
 | `direct_regioned_search.py` | Named regional tools | none | Two Google Light configurations |
 | `direct_cached_search.py` | Cache identical requests | none | Web with a custom client |

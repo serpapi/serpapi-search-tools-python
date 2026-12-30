@@ -92,6 +92,13 @@ _SAFE_SEARCH_INFORMATION_KEYS = (
     "organic_results_state",
 )
 _COMPACT_RESULT_KEYS_BY_ENGINE: Mapping[str, tuple[str, ...]] = {
+    "google_scholar": ("organic_results",),
+    "google_forums": ("organic_results",),
+    "google_jobs": ("jobs_results",),
+    "google_ai_mode": ("text_blocks", "references"),
+    "youtube_video_transcript": ("transcript", "available_transcripts", "transcript_truncated"),
+    "google_product": ("product_results",),
+    "google_maps_reviews": ("reviews",),
     "google": ("answer_box", "knowledge_graph", "ai_overview", "organic_results"),
     "google_light": _GOOGLE_LIGHT_RESULT_KEYS,
     "search_index": ("knowledge_graph", "organic_results"),
@@ -118,6 +125,12 @@ _COMPACT_RESULT_KEYS_BY_ENGINE: Mapping[str, tuple[str, ...]] = {
     "google_travel_explore": ("destinations",),
 }
 _COMPACT_MARKDOWN_HEADINGS_BY_ENGINE: Mapping[str, tuple[str, ...]] = {
+    "google_scholar": ("Organic Results",),
+    "google_forums": ("Organic Results",),
+    "google_jobs": ("Jobs Results",),
+    "youtube_video_transcript": ("Transcript", "Available Transcripts"),
+    "google_product": ("Product Results",),
+    "google_maps_reviews": ("Reviews",),
     "google": ("Answer Box", "Knowledge Graph", "AI Overview", "Organic Results"),
     "google_light": (
         "Answer Box",
@@ -150,7 +163,17 @@ _COMPACT_MARKDOWN_HEADINGS_BY_ENGINE: Mapping[str, tuple[str, ...]] = {
     "google_flights": ("Best Flights", "Other Flights"),
     "google_travel_explore": ("Destinations",),
 }
+# A pipe is escaped only after an odd number of backslashes.
+_UNESCAPED_PIPE = re.compile(r"(?<!\\)(?:\\\\)*\|")
+_WRAPPED_RESULT_HEADINGS: Mapping[str, frozenset[str]] = {
+    "google_scholar": frozenset({"Organic Results"}),
+    "google_forums": frozenset({"Organic Results"}),
+    "google_jobs": frozenset({"Jobs Results"}),
+    "youtube_video_transcript": frozenset({"Transcript"}),
+    "google_maps_reviews": frozenset({"Reviews"}),
+}
 _LIMITED_MARKDOWN_HEADINGS_BY_ENGINE: Mapping[str, frozenset[str]] = {
+    **_WRAPPED_RESULT_HEADINGS,
     "google": frozenset({"Organic Results"}),
     "google_light": frozenset(
         {"Organic Results", "Related Questions", "Related Searches", "Top Stories"}
@@ -398,6 +421,10 @@ def _format_markdown_result(
     if mode is SearchResultMode.FULL and result_limit is None:
         return result
 
+    original = result
+    wrapped_headings = _WRAPPED_RESULT_HEADINGS.get(engine)
+    if wrapped_headings:
+        result = result.replace("\r\n", "\n").replace("\r", "\n")
     frontmatter, body = _split_markdown_frontmatter(result)
     if engine == "search_index" and _SEARCH_INDEX_MARKDOWN_RESULT.match(body):
         if result_limit is not None:
@@ -406,6 +433,16 @@ def _format_markdown_result(
                     body = f"{body[: entry.start()].rstrip()}\n"
                     break
         return body.lstrip("\r\n") if mode is SearchResultMode.COMPACT else f"{frontmatter}{body}"
+    if engine == "google_ai_mode":
+        # The answer can be free-form prose followed by a references section.
+        return body.lstrip("\n")
+    if engine == "youtube_video_transcript" and result_limit is not None:
+        body, truncated = _limit_transcript_rows(body, result_limit)
+        if mode is SearchResultMode.FULL:
+            return f"{frontmatter}{body}" if truncated else original
+        result_limit = None
+    elif wrapped_headings:
+        body = _join_wrapped_result_rows(body, wrapped_headings)
 
     parser = mistune.create_markdown(renderer=None, plugins=["table"])
     tokens, state = parser.parse(body)
@@ -426,6 +463,82 @@ def _format_markdown_result(
         compact = rendered.strip()
         return f"{compact}\n" if compact else ""
     return f"{frontmatter}{rendered}"
+
+
+def _limit_transcript_rows(body: str, result_limit: int) -> tuple[str, bool]:
+    # Count segments before parsing inline markup. One uneven row can make
+    # Mistune parse the whole table as prose, including backticks spanning rows.
+    lines = body.split("\n")
+    awaiting_table = False
+    for i, line in enumerate(lines):
+        if line.lstrip().startswith("#"):
+            awaiting_table = bool(re.fullmatch(r" {0,3}##[ \t]+Transcript[ \t]*", line))
+            continue
+        if not awaiting_table or "|" not in line or "|" not in lines[i - 1]:
+            continue
+        cells = line.strip().strip("|").split("|")
+        if not all(re.fullmatch(r":?-+:?", cell.strip()) for cell in cells):
+            continue
+        start = end = i + 1
+        rows: list[str] = []
+        outer_pipes = line.lstrip().startswith("|")
+        row_end = re.compile(r"(?<!\\)(?:\\\\)*\|[ \t]*$")
+        while end < len(lines) and "|" in lines[end]:
+            first = end
+            end += 1
+            if outer_pipes and (
+                not row_end.search(lines[first])
+                or len(_UNESCAPED_PIPE.findall(lines[first])) <= len(cells)
+            ):
+                # Join a wrapped caption only if it ends before the next row.
+                for last in range(end, len(lines)):
+                    if lines[last].lstrip().startswith("|"):
+                        break
+                    if row_end.search(lines[last]):
+                        end = last + 1
+                        break
+            rows.append(" ".join(part.strip() for part in lines[first:end] if part.strip()))
+        total = len(rows)
+        lines[start:end] = rows[:result_limit]
+        if total > result_limit:
+            notice = f"Transcript truncated: showing {result_limit} of {total} segments."
+            lines[i - 1 : i - 1] = [notice, ""]
+        return "\n".join(lines), total > result_limit
+    return body, False
+
+
+def _join_wrapped_result_rows(body: str, headings: frozenset[str]) -> str:
+    # SerpApi cells can contain literal newlines, even headings. Repair only the
+    # primary table before Mistune splits the rest of its rows into paragraphs.
+    awaiting_table = False
+    width = 0
+    pipes = 0
+    row: list[str] = []
+    output: list[str] = []
+    for line in body.split("\n"):
+        if not row:
+            if not line.startswith("|"):
+                width = 0
+                if line.startswith("##"):
+                    awaiting_table = line.startswith("## ") and line[3:].strip() in headings
+            if not width:
+                if awaiting_table and re.fullmatch(r"\|(?:[ \t]*:?-+:?[ \t]*\|)+[ \t]*", line):
+                    width = line.count("|")
+                    awaiting_table = False
+                output.append(line)
+                continue
+
+        row.append(line)
+        pipes += len(_UNESCAPED_PIPE.findall(line))
+        if pipes < width:
+            continue
+        if pipes == width and len(row) > 1:
+            output.append(" ".join(part.strip() for part in row if part.strip()))
+        else:
+            output.extend(row)
+        row.clear()
+        pipes = 0
+    return "\n".join(output + row)
 
 
 _FRONTMATTER_PATTERN = re.compile(r"\A---\r?\n[\s\S]*?\r?\n---\r?\n")
@@ -541,7 +654,11 @@ def _compact_result(
     engine: str,
 ) -> dict[str, Any]:
     compact = {"error": result["error"]} if "error" in result else {}
-    included_result = False
+    if engine == "google_ai_mode" and not result.get("text_blocks"):
+        for field in ("markdown", "reconstructed_markdown"):
+            if result.get(field):
+                compact[field] = result[field]
+                break
     for key in _COMPACT_RESULT_KEYS_BY_ENGINE.get(engine, ()):
         if key not in result:
             continue
@@ -550,8 +667,7 @@ def _compact_result(
             compact[key] = [_compact_result_item(item, engine=engine) for item in value]
         else:
             compact[key] = value
-        included_result = True
-    if "error" in compact or included_result:
+    if compact:
         return compact
 
     search_information = result.get("search_information")
@@ -600,8 +716,10 @@ def _limit_result_lists(
         return limited
     for key in _COMPACT_RESULT_KEYS_BY_ENGINE.get(engine, ()):
         value = limited.get(key)
-        if isinstance(value, list):
+        if isinstance(value, list) and key != "available_transcripts":
             limited[key] = value[:result_limit]
+            if key == "transcript" and len(value) > result_limit:
+                limited["transcript_truncated"] = True
     return limited
 
 

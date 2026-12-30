@@ -8,7 +8,14 @@ from dotenv import load_dotenv
 from langchain.agents import create_agent
 from langchain_openai import ChatOpenAI
 
-from serpapi_search_tools import news_search, web_search
+from serpapi_search_tools import (
+    ai_search,
+    forums_search,
+    jobs_search,
+    news_search,
+    scholar_search,
+    web_search,
+)
 
 load_dotenv()
 
@@ -68,10 +75,15 @@ def main() -> None:
                 result_limit=5,
                 include_examples=False,
             ),
+            scholar_search(provider="langchain", result_limit=3),
+            jobs_search(provider="langchain", result_limit=3),
+            forums_search(provider="langchain", result_limit=3),
+            ai_search(provider="langchain"),
         ],
         system_prompt=(
             "You are a careful research agent. Make a short plan before searching, "
-            "distinguish current reporting from durable background sources, and never "
+            "use papers for technical evidence and job listings for hiring signals. Treat "
+            "forum posts and AI answers as leads to verify, not independent evidence. Never "
             "present an unsupported claim as fact."
         ),
     )

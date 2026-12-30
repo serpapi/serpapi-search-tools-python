@@ -49,7 +49,10 @@ full_search = web_search(
 
 Both tools keep at most five items in each supported result list or Markdown table. The full tool also keeps the response sections and fields omitted by compact mode.
 
-The option is application configuration. It is not visible to the model and does not change the number of results requested from SerpApi.
+Your application sets `result_limit`. The model cannot pass it as a tool
+argument, but the `youtube_transcript` description tells the model the
+configured segment limit when one is set. The limit does not change how
+many results the tool requests from SerpApi.
 
 ## Understand per-list limits
 
@@ -78,11 +81,19 @@ Each tool has a default suited to its result type:
 | `images_search` | `50` |
 | `shopping_search` | `60` |
 | `videos_search` | `10` |
+| `scholar_search`, `forums_search`, `jobs_search`, `place_reviews` | `10` |
+| `youtube_transcript` | `200` segments (language options are never truncated) |
 | `hotels_search` | `20` |
 | `flights_search` | `10` per flight list |
 | `travel_explore_search` | `50` |
 
 These are maximums. If SerpApi returns fewer results, the tool returns the available results.
+When the tool shortens a transcript, Markdown shows the returned and total segment
+counts and JSON includes `transcript_truncated: true`. Use `result_limit=None`
+if the model needs the whole transcript.
+
+`ai_search` keeps the answer and citations together. `product_details` and
+`place_details` return a single item. These three tools have no `result_limit`.
 
 ## Keep every returned result
 
