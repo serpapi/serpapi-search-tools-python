@@ -6,6 +6,7 @@ from typing import Any, cast
 
 from serpapi_search_tools._adapters import as_provider_tool
 from serpapi_search_tools._shared import (
+    AsyncSearchClient,
     ProviderName,
     SearchClient,
     SearchResultFormat,
@@ -70,27 +71,6 @@ _VERTICAL_HINTS: Mapping[str, str] = {
     "yahoo": "web_search",
     "duckduckgo": "web_search",
 }
-
-
-def _runtime(
-    *,
-    api_key: str | None,
-    client: SearchClient | None,
-    default_params: Mapping[str, Any] | None,
-    timeout: float | None,
-    mode: SearchResultMode | str,
-    response_format: SearchResultFormat | str,
-    result_limit: int | None,
-) -> SearchRuntime:
-    return SearchRuntime(
-        api_key=api_key,
-        client=client,
-        default_params=default_params,
-        timeout=timeout,
-        mode=mode,
-        response_format=response_format,
-        result_limit=result_limit,
-    )
 
 
 def _normalize_allowed_engines(
@@ -184,7 +164,7 @@ def _multi_engine_query_definition(
     def query_tool(
         query: str,
         engine: Any = default_member,
-    ) -> str:
+    ) -> dict[str, Any]:
         normalized_engine = cast(str, engine.value) if isinstance(engine, Enum) else engine
         if normalized_engine not in allowed:
             choices = ", ".join(allowed)
@@ -197,7 +177,7 @@ def _multi_engine_query_definition(
             require_nonempty(params, native_query, label="query")
             _validate_engine_mode(normalized_engine, params)
 
-        return runtime.execute(
+        return runtime.prepare(
             engine=normalized_engine,
             typed_params={native_query: query},
             validator=validate,
@@ -207,11 +187,7 @@ def _multi_engine_query_definition(
     complete_description = f"{description} Supported engines: {engines_text}."
     if include_examples:
         complete_description += f" Example: query='coffee', engine='{selected_default}'."
-    query_tool.__annotations__ = {
-        "query": str,
-        "engine": allowed_engine_type,
-        "return": str,
-    }
+    query_tool.__annotations__["engine"] = allowed_engine_type
     schema = object_schema(
         {
             "query": {"type": "string", "description": "The search query."},
@@ -228,7 +204,7 @@ def _multi_engine_query_definition(
         },
         required=["query"],
     )
-    return ToolDefinition(query_tool, name, complete_description, schema)
+    return runtime.bind(query_tool, name, complete_description, schema)
 
 
 def _fixed_query_definition(
@@ -241,13 +217,13 @@ def _fixed_query_definition(
     include_examples: bool,
     validator: Any = None,
 ) -> ToolDefinition:
-    def query_tool(query: str) -> str:
+    def query_tool(query: str) -> dict[str, Any]:
         def validate(params: dict[str, Any]) -> None:
             require_nonempty(params, query_param, label="query")
             if validator is not None:
                 validator(params)
 
-        return runtime.execute(
+        return runtime.prepare(
             engine=engine,
             typed_params={query_param: query},
             validator=validate,
@@ -256,14 +232,13 @@ def _fixed_query_definition(
     complete_description = description
     if include_examples:
         complete_description += " Example: query='coffee'."
-    query_tool.__annotations__ = {"query": str, "return": str}
     schema = object_schema(
         {
             "query": {"type": "string", "description": "The search query."},
         },
         required=["query"],
     )
-    return ToolDefinition(query_tool, name, complete_description, schema)
+    return runtime.bind(query_tool, name, complete_description, schema)
 
 
 def web_search(
@@ -274,6 +249,7 @@ def web_search(
     include_examples: bool = True,
     api_key: str | None = None,
     client: SearchClient | None = None,
+    async_client: AsyncSearchClient | None = None,
     default_params: Mapping[str, Any] | None = None,
     timeout: float | None = None,
     mode: SearchResultMode | str = SearchResultMode.COMPACT,
@@ -286,7 +262,7 @@ def web_search(
     Parameters
     ----------
     provider
-        Agent SDK adapter name, ``"auto"``, or ``"function"`` for a callable.
+        Agent SDK adapter name, ``"auto"``, ``"function"``, or ``"async-function"``.
     allowed_engines
         Web indexes exposed in the model-facing ``engine`` enum.
     default_engine
@@ -294,7 +270,7 @@ def web_search(
         when it is allowed.
     include_examples
         Add a short call example to the model-facing description.
-    api_key, client, default_params, timeout, mode, response_format
+    api_key, client, async_client, default_params, timeout, mode, response_format
         Runtime authentication, custom client, application filters, timeout, and
         response mode and serialization selection.
     result_limit
@@ -324,9 +300,10 @@ def web_search(
             "yahoo": "web index",
             "duckduckgo": "web index",
         },
-        runtime=_runtime(
+        runtime=SearchRuntime(
             api_key=api_key,
             client=client,
+            async_client=async_client,
             default_params=default_params,
             timeout=timeout,
             mode=mode,
@@ -349,6 +326,7 @@ def shopping_search(
     include_examples: bool = True,
     api_key: str | None = None,
     client: SearchClient | None = None,
+    async_client: AsyncSearchClient | None = None,
     default_params: Mapping[str, Any] | None = None,
     timeout: float | None = None,
     mode: SearchResultMode | str = SearchResultMode.COMPACT,
@@ -361,14 +339,14 @@ def shopping_search(
     Parameters
     ----------
     provider
-        Agent SDK adapter name, ``"auto"``, or ``"function"`` for a callable.
+        Agent SDK adapter name, ``"auto"``, ``"function"``, or ``"async-function"``.
     allowed_engines
         Marketplaces exposed in the model-facing ``engine`` enum.
     default_engine
         Marketplace used when the model omits ``engine``.
     include_examples
         Add a short call example to the model-facing description.
-    api_key, client, default_params, timeout, mode, response_format
+    api_key, client, async_client, default_params, timeout, mode, response_format
         Runtime authentication, custom client, application filters, timeout, and
         response mode and serialization selection.
     result_limit
@@ -397,9 +375,10 @@ def shopping_search(
             "walmart": "listings",
             "ebay": "listings",
         },
-        runtime=_runtime(
+        runtime=SearchRuntime(
             api_key=api_key,
             client=client,
+            async_client=async_client,
             default_params=default_params,
             timeout=timeout,
             mode=mode,
@@ -420,6 +399,7 @@ def _fixed_query_factory(
     include_examples: bool,
     api_key: str | None,
     client: SearchClient | None,
+    async_client: AsyncSearchClient | None,
     default_params: Mapping[str, Any] | None,
     timeout: float | None,
     mode: SearchResultMode | str,
@@ -433,9 +413,10 @@ def _fixed_query_factory(
         engine=engine,
         query_param=query_param,
         description=description,
-        runtime=_runtime(
+        runtime=SearchRuntime(
             api_key=api_key,
             client=client,
+            async_client=async_client,
             default_params=default_params,
             timeout=timeout,
             mode=mode,
@@ -503,6 +484,7 @@ def news_search(
     include_examples: bool = True,
     api_key: str | None = None,
     client: SearchClient | None = None,
+    async_client: AsyncSearchClient | None = None,
     default_params: Mapping[str, Any] | None = None,
     timeout: float | None = None,
     mode: SearchResultMode | str = SearchResultMode.COMPACT,
@@ -515,10 +497,10 @@ def news_search(
     Parameters
     ----------
     provider
-        Agent SDK adapter name, ``"auto"``, or ``"function"``.
+        Agent SDK adapter name, ``"auto"``, ``"function"``, or ``"async-function"``.
     include_examples
         Add a short call example to the model-facing description.
-    api_key, client, default_params, timeout, mode, response_format
+    api_key, client, async_client, default_params, timeout, mode, response_format
         Runtime authentication, custom client, application filters, timeout, and
         response mode and serialization selection.
     result_limit
@@ -541,6 +523,7 @@ def news_search(
         include_examples=include_examples,
         api_key=api_key,
         client=client,
+        async_client=async_client,
         default_params=default_params,
         timeout=timeout,
         mode=mode,
@@ -557,6 +540,7 @@ def images_search(
     include_examples: bool = True,
     api_key: str | None = None,
     client: SearchClient | None = None,
+    async_client: AsyncSearchClient | None = None,
     default_params: Mapping[str, Any] | None = None,
     timeout: float | None = None,
     mode: SearchResultMode | str = SearchResultMode.COMPACT,
@@ -569,10 +553,10 @@ def images_search(
     Parameters
     ----------
     provider
-        Agent SDK adapter name, ``"auto"``, or ``"function"``.
+        Agent SDK adapter name, ``"auto"``, ``"function"``, or ``"async-function"``.
     include_examples
         Add a short call example to the model-facing description.
-    api_key, client, default_params, timeout, mode, response_format
+    api_key, client, async_client, default_params, timeout, mode, response_format
         Runtime authentication, custom client, application filters, timeout, and
         response mode and serialization selection.
     result_limit
@@ -595,6 +579,7 @@ def images_search(
         include_examples=include_examples,
         api_key=api_key,
         client=client,
+        async_client=async_client,
         default_params=default_params,
         timeout=timeout,
         mode=mode,
@@ -611,6 +596,7 @@ def videos_search(
     include_examples: bool = True,
     api_key: str | None = None,
     client: SearchClient | None = None,
+    async_client: AsyncSearchClient | None = None,
     default_params: Mapping[str, Any] | None = None,
     timeout: float | None = None,
     mode: SearchResultMode | str = SearchResultMode.COMPACT,
@@ -623,10 +609,10 @@ def videos_search(
     Parameters
     ----------
     provider
-        Agent SDK adapter name, ``"auto"``, or ``"function"``.
+        Agent SDK adapter name, ``"auto"``, ``"function"``, or ``"async-function"``.
     include_examples
         Add a short call example to the model-facing description.
-    api_key, client, default_params, timeout, mode, response_format
+    api_key, client, async_client, default_params, timeout, mode, response_format
         Runtime authentication, custom client, application filters, timeout, and
         response mode and serialization selection.
     result_limit
@@ -649,6 +635,7 @@ def videos_search(
         include_examples=include_examples,
         api_key=api_key,
         client=client,
+        async_client=async_client,
         default_params=default_params,
         timeout=timeout,
         mode=mode,
@@ -664,6 +651,7 @@ def maps_search(
     include_examples: bool = True,
     api_key: str | None = None,
     client: SearchClient | None = None,
+    async_client: AsyncSearchClient | None = None,
     default_params: Mapping[str, Any] | None = None,
     timeout: float | None = None,
     mode: SearchResultMode | str = SearchResultMode.COMPACT,
@@ -680,10 +668,10 @@ def maps_search(
     Parameters
     ----------
     provider
-        Agent SDK adapter name, ``"auto"``, or ``"function"``.
+        Agent SDK adapter name, ``"auto"``, ``"function"``, or ``"async-function"``.
     include_examples
         Add a short call example to the model-facing description.
-    api_key, client, default_params, timeout, mode, response_format
+    api_key, client, async_client, default_params, timeout, mode, response_format
         Runtime authentication, custom client, application filters, timeout, and
         response mode and serialization selection.
     result_limit
@@ -698,9 +686,10 @@ def maps_search(
         A provider-native Google Maps search tool.
     """
 
-    runtime = _runtime(
+    runtime = SearchRuntime(
         api_key=api_key,
         client=client,
+        async_client=async_client,
         default_params=default_params,
         timeout=timeout,
         mode=mode,
@@ -713,7 +702,7 @@ def maps_search(
         location: str | None = None,
         zoom: int = 14,
         nearby: bool = False,
-    ) -> str:
+    ) -> dict[str, Any]:
         if nearby and (not isinstance(location, str) or not location.strip()):
             raise ValueError("nearby=True requires location.")
         if isinstance(zoom, bool) or not isinstance(zoom, int) or not 3 <= zoom <= 30:
@@ -746,7 +735,7 @@ def maps_search(
             if {"open_state", "open_on_day"}.issubset(params):
                 raise ValueError("Google Maps open_state and open_on_day cannot be combined.")
 
-        return runtime.execute(
+        return runtime.prepare(
             engine="google_maps",
             typed_params=typed_params,
             validator=validate,
@@ -789,11 +778,4 @@ def maps_search(
         },
         required=["query"],
     )
-    maps_tool.__annotations__ = {
-        "query": str,
-        "location": str | None,
-        "zoom": int,
-        "nearby": bool,
-        "return": str,
-    }
-    return as_provider_tool(ToolDefinition(maps_tool, name, description, schema), provider)
+    return as_provider_tool(runtime.bind(maps_tool, name, description, schema), provider)

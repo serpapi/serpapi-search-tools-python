@@ -8,6 +8,17 @@ from optional_dependencies import import_optional
 pytestmark = pytest.mark.integration
 
 
+@pytest.fixture
+def capability_client(monkeypatch, serpapi_client):
+    async def search(self, params):
+        return serpapi_client.search(params)
+
+    monkeypatch.setenv("SERPAPI_API_KEY", "test-key")
+    monkeypatch.setattr("serpapi.Client", lambda **kwargs: serpapi_client)
+    monkeypatch.setattr("serpapi.AsyncClient.search", search)
+    return serpapi_client
+
+
 @pytest.mark.parametrize(
     ("selection", "called", "engine"),
     [
@@ -15,16 +26,12 @@ pytestmark = pytest.mark.integration
         (["news_search", "maps_search"], "news_search", "google_news"),
     ],
 )
-def test_agent_calls_only_selected_capability_tools(
-    selection, called, engine, monkeypatch, serpapi_client
-):
+def test_agent_calls_only_selected_capability_tools(selection, called, engine, capability_client):
     pydantic_ai = import_optional("pydantic_ai")
     from pydantic_ai.models.test import TestModel
 
     from serpapi_search_tools.pydantic_ai import SerpApiSearch
 
-    monkeypatch.setenv("SERPAPI_API_KEY", "test-key")
-    monkeypatch.setattr("serpapi.Client", lambda **kwargs: serpapi_client)
     capability = SerpApiSearch() if selection is None else SerpApiSearch(tools=selection)
     model = TestModel(call_tools=[called])
     agent = pydantic_ai.Agent(model, capabilities=[capability])
@@ -33,7 +40,7 @@ def test_agent_calls_only_selected_capability_tools(
     assert {t.name for t in model.last_model_request_parameters.function_tools} == set(
         selection or ["web_search"]
     )
-    assert [call["engine"] for call in serpapi_client.calls] == [engine]
+    assert [call["engine"] for call in capability_client.calls] == [engine]
 
 
 def test_capability_uses_pydantic_ai_when_provider_detection_is_ambiguous(monkeypatch):
@@ -55,9 +62,7 @@ def test_capability_uses_pydantic_ai_when_provider_detection_is_ambiguous(monkey
     assert isinstance(SerpApiSearch().get_toolset().tools["web_search"], pydantic_ai.Tool)
 
 
-def test_agent_reuses_registered_search_groups_when_resolving_run_capabilities(
-    monkeypatch, serpapi_client
-):
+def test_agent_reuses_registered_search_groups_when_resolving_run_capabilities(capability_client):
     pydantic_ai = import_optional("pydantic_ai")
     from pydantic_ai.capabilities import AbstractCapability
     from pydantic_ai.models.test import TestModel
@@ -71,8 +76,6 @@ def test_agent_reuses_registered_search_groups_when_resolving_run_capabilities(
             toolset.apply(run_leaves.append)
             return None
 
-    monkeypatch.setenv("SERPAPI_API_KEY", "test-key")
-    monkeypatch.setattr("serpapi.Client", lambda **kwargs: serpapi_client)
     agent = pydantic_ai.Agent(
         TestModel(call_tools=["web_search", "news_search"]),
         capabilities=[SerpApiSearch(), SerpApiSearch(id="news", tools=("news_search",))],
@@ -87,7 +90,7 @@ def test_agent_reuses_registered_search_groups_when_resolving_run_capabilities(
     resolved = {leaf.id: leaf for leaf in run_leaves}
     for group_id in ("serpapi_search", "news"):
         assert resolved[group_id] is registered[group_id]
-    assert sorted(call["engine"] for call in serpapi_client.calls) == [
+    assert sorted(call["engine"] for call in capability_client.calls) == [
         "google_light",
         "google_news",
     ]

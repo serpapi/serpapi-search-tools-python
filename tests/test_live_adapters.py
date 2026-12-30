@@ -62,21 +62,21 @@ def _invoke_native(provider: str, tool: Any, arguments: dict[str, Any]) -> str:
         result = asyncio.run(tool.handler(arguments))
         return str(result["content"][0]["text"])
     if provider == "pydantic-ai":
-        return str(tool.function(**arguments))
+        return str(asyncio.run(tool.function(**arguments)))
     if provider == "autogen":
         from autogen_core import CancellationToken
 
         return str(asyncio.run(tool.run_json(arguments, CancellationToken())))
     if provider == "microsoft-agent-framework":
-        return str(tool(**arguments))
+        return str(asyncio.run(tool(**arguments)))
     if provider == "haystack":
         return str(tool.invoke(**arguments))
     if provider == "semantic-kernel":
-        return str(tool(**arguments))
+        return str(asyncio.run(tool(**arguments)))
     if provider == "agno":
         return str(tool.entrypoint(**arguments))
     if provider == "smolagents":
         return str(tool.forward(**arguments))
     if provider == "google-adk":
-        return str(tool.func(**arguments))
+        return str(asyncio.run(tool.func(**arguments)))
     raise AssertionError(f"Missing native invocation for {provider}")

@@ -9,7 +9,7 @@ from collections.abc import Callable, Mapping
 from enum import Enum
 from importlib import import_module
 from types import GenericAlias
-from typing import Annotated, Any, Literal, cast, get_type_hints
+from typing import Annotated, Any, Literal, cast
 
 from serpapi_search_tools._shared import (
     PROVIDER_ALIASES,
@@ -56,15 +56,6 @@ def _allows_none(
     required: set[str],
 ) -> bool:
     return name not in required and schema.get("default") is None
-
-
-def _with_tool_metadata(definition: ToolDefinition) -> Callable[..., str]:
-    function = cast(Any, definition.function)
-    function.__name__ = definition.name
-    function.__qualname__ = definition.name
-    function.__doc__ = definition.description
-    function.__annotations__ = get_type_hints(function, include_extras=True)
-    return cast(Callable[..., str], function)
 
 
 def _pydantic_args_model(
@@ -148,13 +139,12 @@ def _pydantic_type_from_schema(
     return list[item_type]
 
 
-def _with_pydantic_annotations(definition: ToolDefinition) -> Callable[..., str]:
+def _pydantic_annotations(definition: ToolDefinition) -> dict[str, Any]:
     try:
         from pydantic import Field
     except ImportError as exc:
         raise _direct_dependency_error("pydantic", exc) from exc
 
-    function = _with_tool_metadata(definition)
     properties = cast(Mapping[str, Mapping[str, Any]], definition.input_schema["properties"])
     required = set(cast(list[str], definition.input_schema.get("required", [])))
     annotations: dict[str, Any] = {}
@@ -173,8 +163,7 @@ def _with_pydantic_annotations(definition: ToolDefinition) -> Callable[..., str]
             ),
         ]
     annotations["return"] = str
-    function.__annotations__ = annotations
-    return function
+    return annotations
 
 
 def _python_type_from_schema(name: str, schema: Mapping[str, Any]) -> Any:
@@ -204,7 +193,7 @@ def _python_type_from_schema(name: str, schema: Mapping[str, Any]) -> Any:
 
 
 def as_function_tool(definition: ToolDefinition) -> Callable[..., str]:
-    return _with_tool_metadata(definition)
+    return definition.function
 
 
 def as_langchain_tool(definition: ToolDefinition) -> Any:
@@ -215,6 +204,7 @@ def as_langchain_tool(definition: ToolDefinition) -> Any:
 
     return StructuredTool.from_function(
         func=definition.function,
+        coroutine=definition.async_function,
         name=definition.name,
         description=definition.description,
         args_schema=_pydantic_args_model(definition),
@@ -232,7 +222,7 @@ def as_crewai_tool(definition: ToolDefinition) -> Any:
             ) from exc
         raise _dependency_error("crewai", "crewai", exc) from exc
 
-    function = _with_tool_metadata(definition)
+    function = definition.function
 
     def _run(self: Any, **kwargs: Any) -> str:
         return function(**kwargs)
@@ -253,6 +243,7 @@ def as_llamaindex_tool(definition: ToolDefinition) -> Any:
 
     return FunctionTool.from_defaults(
         fn=definition.function,
+        async_fn=definition.async_function,
         name=definition.name,
         description=definition.description,
         fn_schema=_pydantic_args_model(definition),
@@ -274,7 +265,7 @@ def as_openai_agents_tool(definition: ToolDefinition) -> Any:
             return _invalid_tool_arguments(exc)
         arguments = validated.model_dump(exclude_unset=True)
         try:
-            return await asyncio.to_thread(definition.function, **arguments)
+            return await definition.async_function(**arguments)
         except ValueError as exc:
             return _invalid_tool_arguments(exc)
 
@@ -317,7 +308,7 @@ def as_claude_agent_sdk_tool(definition: ToolDefinition) -> Any:
         raise _dependency_error("claude-agent-sdk", "claude-agent-sdk", exc) from exc
 
     async def run_tool(args: dict[str, Any]) -> dict[str, list[dict[str, str]]]:
-        result = await asyncio.to_thread(definition.function, **args)
+        result = await definition.async_function(**args)
         return {"content": [{"type": "text", "text": result}]}
 
     return tool(
@@ -334,8 +325,18 @@ def as_autogen_tool(definition: ToolDefinition) -> Any:
     except ImportError as exc:
         raise _dependency_error("autogen", "autogen-core", exc) from exc
 
-    native_tool = FunctionTool(
-        _with_tool_metadata(definition),
+    class SerpApiFunctionTool(FunctionTool):
+        async def run(self, args: Any, cancellation_token: Any) -> Any:
+            # An eager task can start the request before link_future sees the token.
+            if cancellation_token.is_cancelled():
+                raise asyncio.CancelledError
+            # AutoGen only links its own executor future for synchronous callbacks.
+            task = asyncio.create_task(super().run(args, cancellation_token))
+            cancellation_token.link_future(task)
+            return await task
+
+    native_tool = SerpApiFunctionTool(
+        definition.async_function,
         name=definition.name,
         description=definition.description,
     )
@@ -356,7 +357,7 @@ def as_microsoft_agent_framework_tool(definition: ToolDefinition) -> Any:
     return FunctionTool(
         name=definition.name,
         description=definition.description,
-        func=definition.function,
+        func=definition.async_function,
         input_model=definition.input_schema,
     )
 
@@ -370,21 +371,26 @@ def as_pydantic_ai_tool(definition: ToolDefinition) -> Any:
 
     ModelRetry = pydantic_exceptions.ModelRetry
     Tool = pydantic_tools.Tool
-    function = _with_pydantic_annotations(definition)
+    annotations = _pydantic_annotations(definition)
 
-    def invoke(*args: Any, **kwargs: Any) -> str:
+    async def invoke(*args: Any, **kwargs: Any) -> str:
         try:
-            return function(*args, **kwargs)
+            return await definition.async_function(*args, **kwargs)
         except (ValueError, SerpApiSearchError) as exc:
             raise ModelRetry(str(exc)) from exc
 
     typed_invoke = cast(Any, invoke)
-    typed_function = cast(Any, function)
     typed_invoke.__name__ = definition.name
     typed_invoke.__qualname__ = definition.name
     typed_invoke.__doc__ = definition.description
-    typed_invoke.__annotations__ = typed_function.__annotations__
-    typed_invoke.__signature__ = inspect.signature(function)
+    typed_invoke.__annotations__ = annotations
+    signature = inspect.signature(definition.async_function)
+    typed_invoke.__signature__ = signature.replace(
+        parameters=[
+            param.replace(annotation=annotations[param.name])
+            for param in signature.parameters.values()
+        ]
+    )
 
     return Tool(
         invoke,
@@ -399,11 +405,17 @@ def as_haystack_tool(definition: ToolDefinition) -> Any:
     except ImportError as exc:
         raise _dependency_error("haystack", "haystack-ai", exc) from exc
 
+    callbacks: dict[str, Any] = {}
+    if "async_function" in inspect.signature(Tool).parameters:
+        callbacks["async_function"] = definition.async_function
+    else:
+        definition.require_sync()
     return Tool(
         name=definition.name,
         description=definition.description,
         parameters=definition.input_schema,
         function=definition.function,
+        **callbacks,
     )
 
 
@@ -413,10 +425,10 @@ def as_semantic_kernel_tool(definition: ToolDefinition) -> Any:
     except ImportError as exc:
         raise _dependency_error("semantic-kernel", "semantic-kernel", exc) from exc
 
-    function = _with_tool_metadata(definition)
+    function = definition.async_function
 
-    def invoke(**kwargs: Any) -> str:
-        return function(**kwargs)
+    async def invoke(**kwargs: Any) -> str:
+        return await function(**kwargs)
 
     decorated = kernel_function(name=definition.name, description=definition.description)(invoke)
     properties = cast(Mapping[str, Mapping[str, Any]], definition.input_schema["properties"])
@@ -448,7 +460,7 @@ def as_agno_tool(definition: ToolDefinition) -> Any:
     except ImportError as exc:
         raise _dependency_error("agno", "agno", exc) from exc
 
-    function = _with_tool_metadata(definition)
+    function = definition.function
     return Function(
         name=definition.name,
         description=definition.description,
@@ -517,7 +529,7 @@ def as_google_adk_tool(definition: ToolDefinition) -> Any:
                 declaration.parameters_json_schema = definition.input_schema
             return declaration
 
-    return SerpApiFunctionTool(_with_tool_metadata(definition))
+    return SerpApiFunctionTool(definition.async_function)
 
 
 def as_provider_tool(
@@ -527,15 +539,13 @@ def as_provider_tool(
     """Adapt a provider-neutral definition into one SDK-native tool."""
 
     _validate_tool_name(definition.name)
-    definition = ToolDefinition(
-        function=_with_tool_metadata(definition),
-        name=definition.name,
-        description=definition.description,
-        input_schema=definition.input_schema,
-    )
     normalized = normalize_provider(provider)
     if normalized == "auto":
         normalized = detect_provider()
+    if normalized in {"function", "crewai", "agno", "smolagents"}:
+        definition.require_sync()
+    if normalized == "async-function":
+        return definition.async_function
 
     adapters: dict[str, Callable[[ToolDefinition], Any]] = {
         "function": as_function_tool,

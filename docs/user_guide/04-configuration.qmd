@@ -43,6 +43,7 @@ All constructors accept these options:
 | `provider` | `"auto"` | Usually omit it. Select an SDK explicitly when multiple supported SDKs are installed. |
 | `api_key` | `None` | Pass a SerpApi key from a secret manager instead of using an environment variable. |
 | `client` | `None` | Replace the built-in client for tests, caching, logging, retries, or response reduction. |
+| `async_client` | `None` | Share an async client across tools on the same event loop. |
 | `default_params` | `None` | Set supported SerpApi options such as locale, currency, filters, or pagination in application code. |
 | `timeout` | `None` | Set a request timeout on the built-in SerpApi client. |
 | `mode` | `SearchResultMode.COMPACT` | Return the main result data; use `SearchResultMode.FULL` to keep supporting sections and all fields on retained results. |
@@ -273,11 +274,92 @@ The key is resolved when a request runs. Creating a tool or inspecting its
 schema does not contact SerpApi. In production, you can pass `api_key=` using a
 value read from your secret manager.
 
+## Async calls
+
+Create the tool normally and let the [agent SDK](frameworks.html#sync-and-async-execution)
+invoke it. With no SDK installed, `provider="auto"` still returns a synchronous
+function. Select `provider="async-function"` for a plain Python coroutine
+function. Await the call, not the constructor.
+
+On Python 3.11 and later, the base installation includes `serpapi[async]`.
+Each tool opens a `serpapi.AsyncClient` on first use and reuses its connection
+pool on that event loop. Keep the tool instance between calls. Concurrent
+requests can use the same pool. If you cancel a call while the client is
+opening, the call stops waiting without interrupting other callers. If no
+callers remain, the tool closes the client once it opens. When the API key
+changes, new calls use a new pool and the previous one closes after its last
+request.
+
+The pool closes after 60 seconds without an active request, when the tool
+is discarded, or during `asyncio.run()` shutdown. The transport or server
+can close individual connections sooner. No background task runs while the
+pool is idle.
+
+Await outstanding requests, including cancelled ones, before leaving the
+loop. If you manage the event loop, run `loop.shutdown_asyncgens()` to
+completion before `loop.close()`. A stopped loop can't run idle timers or
+async cleanup.
+
+Calling `loop.shutdown_asyncgens()` closes the pool even if the runner
+later reuses the same loop. For example, OpenAI Agents `Runner.run_sync()`
+does this after each run, so calls share a pool within a run but not across
+runs. On a reused loop, Python can emit a `ResourceWarning` when the next
+pool registers its cleanup hook. If you treat warnings as errors, that run
+can fail before the search starts. To avoid the warning and reuse the pool,
+keep the tool and use `await Runner.run(...)` on one running loop.
+
+If an SDK's synchronous runner stops the loop between calls, use its async
+runner with an explicit client for deterministic cleanup.
+
+Loop shutdown can still wait for client creation to finish. Once the client
+opens, cleanup waits up to five seconds, including at most two retries
+if `aclose()` is interrupted. It never repeats a search or extraction.
+Cleanup failures log a warning without exception details and don't replace
+the request outcome. The deadline bounds the tool's wait; it can't force
+the SDK to finish closing a stalled or detached connection.
+
+To share a pool **across tools**, supply your own client and close it after
+all calls finish. This example uses `serpapi.AsyncClient` and requires
+Python 3.11 or later:
+
+```python
+import asyncio
+import os
+
+import serpapi
+
+from serpapi_search_tools import news_search, web_search
+
+
+async def research(topic):
+    async with serpapi.AsyncClient(api_key=os.environ["SERPAPI_API_KEY"], timeout=20) as client:
+        web = web_search(provider="async-function", async_client=client)
+        news = news_search(provider="async-function", async_client=client)
+        return await asyncio.gather(web(query=topic), news(query=topic))
+
+
+pages, headlines = asyncio.run(research("coffee"))
+```
+
+Keep the client on one event loop. If an SDK creates its own loop for a
+synchronous runner, use its async runner to share an existing client.
+In a notebook or async application, use `await research("coffee")` instead
+of `asyncio.run()`. Python `asyncio` is separate from SerpApi's server-side
+`async` search jobs. Each tool still returns the completed result.
+
 ## Custom clients
 
 Pass `client=` for deterministic tests, caching, logging, retries, or a company
-HTTP wrapper. Search tools require a synchronous `search(params)` method;
-`web_fetch`, `web_map`, and `web_crawl` require a synchronous `extract(params)` method. A client shared
+HTTP wrapper. Use `client=` for synchronous methods and `async_client=` for
+`async def` methods or callable objects with an `async def __call__` method.
+The constructor also recognizes `functools.partial`, `functools.partialmethod`,
+and decorators that preserve a coroutine's `__wrapped__` link with
+`functools.wraps`. For a plain `def` that returns an awaitable, use an
+`async def` wrapper. The constructor checks the method without making a
+test request.
+
+Search tools require `search(params)`; `web_fetch`,
+`web_map`, and `web_crawl` require `extract(params)`. A client shared
 between both kinds of tools needs both methods. Each method must return a
 string for Markdown output or a mapping for JSON output.
 
@@ -304,9 +386,22 @@ tool = hotels_search(
 )
 ```
 
-When a custom client is supplied, the package does not create the built-in
-client or read a SerpApi key. Calls made by the agent use the supplied client's
-`search(params)` or `extract(params)` method, according to the tool.
+When you supply a client, the package never closes it or falls back to live
+credentials. Configure authentication and timeouts on the client itself.
+The official `serpapi.AsyncClient` reports sanitized SDK errors just like
+the built-in client. Other custom clients' exception details stay private.
+The same failure can have different wording in sync and async tool responses,
+particularly for timeouts.
+
+- With both clients, sync calls use `client` and async calls use `async_client`.
+- With only `client`, async calls run it in a worker thread. Python 3.10 also
+  uses a worker for the built-in client. Cancelling the await does not stop a
+  blocking request already in progress. **The client must be thread-safe**:
+  concurrent requests can reach it from multiple workers. Before 1.2, Google
+  ADK and Semantic Kernel called it on the event-loop thread.
+- With only `async_client`, use async invocation. Sync-only adapters reject
+  that configuration, and tools with both callbacks reject a sync call. You
+  can supply a compatible async client even on Python 3.10.
 
 For complete combinations built from these options, continue with
 [Recipes](recipes.html) or [Runnable examples](examples.html).
