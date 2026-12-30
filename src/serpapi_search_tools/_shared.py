@@ -399,15 +399,12 @@ def _format_markdown_result(
         return result
 
     frontmatter, body = _split_markdown_frontmatter(result)
-    if (
-        engine == "search_index"
-        and result_limit is not None
-        and _SEARCH_INDEX_MARKDOWN_RESULT.match(body)
-    ):
-        for index, entry in enumerate(_SEARCH_INDEX_MARKDOWN_RESULT.finditer(body)):
-            if index == result_limit:
-                body = f"{body[: entry.start()].rstrip()}\n"
-                break
+    if engine == "search_index" and _SEARCH_INDEX_MARKDOWN_RESULT.match(body):
+        if result_limit is not None:
+            for index, entry in enumerate(_SEARCH_INDEX_MARKDOWN_RESULT.finditer(body)):
+                if index == result_limit:
+                    body = f"{body[: entry.start()].rstrip()}\n"
+                    break
         return body.lstrip("\r\n") if mode is SearchResultMode.COMPACT else f"{frontmatter}{body}"
 
     parser = mistune.create_markdown(renderer=None, plugins=["table"])

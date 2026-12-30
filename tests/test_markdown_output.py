@@ -179,6 +179,22 @@ def test_search_index_markdown_limits_plain_result_entries(
     assert tool(query="coffee") == expected
 
 
+def test_search_index_unlimited_compact_markdown_preserves_heading_like_titles() -> None:
+    entries = (
+        "First result\nhttps://example.test/first\n\n"
+        "## Error\nhttps://example.test/error\n\n"
+        "Last result\nhttps://example.test/last\n"
+    )
+    tool = web_search(
+        provider="function",
+        default_engine="search_index",
+        client=MarkdownClient(entries),
+        result_limit=None,
+    )
+
+    assert tool(query="error") == entries
+
+
 def test_compact_markdown_keeps_result_sections_and_limits_each_table() -> None:
     response = """---
 engine: google_flights
