@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
-from importlib import metadata
+from importlib import import_module, metadata
 from typing import Any
 
 import serpapi
@@ -119,6 +119,13 @@ def main() -> None:
         raise AssertionError(
             f"clean-install smoke unexpectedly contains agent SDK {distribution_name!r}"
         )
+
+    try:
+        import_module("serpapi_search_tools.pydantic_ai")
+    except ImportError as exc:
+        assert "serpapi-search-tools[pydantic-ai]" in str(exc), str(exc)
+    else:
+        raise AssertionError("the Pydantic AI capability imported without its SDK")
 
     assert hasattr(serpapi, "Client"), "declared serpapi dependency must expose Client"
 
