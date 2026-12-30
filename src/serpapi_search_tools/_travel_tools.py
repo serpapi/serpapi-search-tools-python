@@ -67,12 +67,16 @@ def _travel_class_value(value: TravelClass | str) -> int:
     return TRAVEL_CLASS_TO_SERPAPI[normalized]
 
 
-def _normalize_airport_codes(value: str) -> str:
-    """Uppercase IATA airport codes while preserving SerpApi location IDs."""
+def _normalize_airport_codes(value: str, *, field: str) -> str:
+    """Uppercase ASCII IATA airport codes while preserving SerpApi location IDs."""
 
-    segments = (segment.strip() for segment in value.split(","))
+    segments = [segment.strip() for segment in value.split(",")]
+    if any(not segment for segment in segments):
+        raise ValueError(f"{field} must not contain empty comma-separated values.")
     return ",".join(
-        segment.upper() if len(segment) == 3 and segment.isalpha() else segment
+        segment.upper()
+        if len(segment) == 3 and segment.isascii() and segment.isalpha()
+        else segment
         for segment in segments
     )
 
@@ -361,10 +365,12 @@ def flights_search(
         infants_on_lap: int = 0,
     ) -> str:
         departure = _normalize_airport_codes(
-            require_nonempty({"departure_id": departure_id}, "departure_id")
+            require_nonempty({"departure_id": departure_id}, "departure_id"),
+            field="departure_id",
         )
         arrival = _normalize_airport_codes(
-            require_nonempty({"arrival_id": arrival_id}, "arrival_id")
+            require_nonempty({"arrival_id": arrival_id}, "arrival_id"),
+            field="arrival_id",
         )
         outbound = parse_iso_date(outbound_date, field="outbound_date")
         if return_date is not None:
@@ -523,11 +529,13 @@ def travel_explore_search(
         infants_on_lap: int = 0,
     ) -> str:
         departure = _normalize_airport_codes(
-            require_nonempty({"departure_id": departure_id}, "departure_id")
+            require_nonempty({"departure_id": departure_id}, "departure_id"),
+            field="departure_id",
         )
         if arrival_id is not None:
             arrival_id = _normalize_airport_codes(
-                require_nonempty({"arrival_id": arrival_id}, "arrival_id")
+                require_nonempty({"arrival_id": arrival_id}, "arrival_id"),
+                field="arrival_id",
             )
         if arrival_area_id is not None:
             arrival_area_id = require_nonempty(

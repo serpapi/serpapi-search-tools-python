@@ -389,3 +389,53 @@ def test_documented_travel_filter_conflicts_fail_before_client_call(
 
     with pytest.raises(ValueError, match=message):
         tool(**valid_call)
+
+
+@pytest.mark.parametrize(
+    ("factory", "kwargs", "field"),
+    [
+        (
+            flights_search,
+            {"departure_id": ",", "arrival_id": "AUS", "outbound_date": "2026-08-01"},
+            "departure_id",
+        ),
+        (
+            flights_search,
+            {"departure_id": "lax, ", "arrival_id": "AUS", "outbound_date": "2026-08-01"},
+            "departure_id",
+        ),
+        (
+            flights_search,
+            {"departure_id": "LAX", "arrival_id": "aus,,jfk", "outbound_date": "2026-08-01"},
+            "arrival_id",
+        ),
+        (
+            travel_explore_search,
+            {"departure_id": ",jfk"},
+            "departure_id",
+        ),
+        (
+            travel_explore_search,
+            {"departure_id": "JFK", "arrival_id": "lax, ,aus"},
+            "arrival_id",
+        ),
+    ],
+)
+def test_travel_tools_reject_empty_comma_separated_airport_segments(
+    factory,
+    kwargs: dict[str, object],
+    field: str,
+) -> None:
+    tool = factory(provider="function", client=FailIfCalledClient())
+
+    with pytest.raises(ValueError, match=rf"{field} must not contain empty comma-separated values"):
+        tool(**kwargs)
+
+
+def test_travel_tools_only_uppercase_ascii_iata_codes() -> None:
+    client = FakeClient()
+    tool = travel_explore_search(provider="function", client=client)
+
+    tool(departure_id="lax,são,/m/02j9z")
+
+    assert client.calls[0]["departure_id"] == "LAX,são,/m/02j9z"
