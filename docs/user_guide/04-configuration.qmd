@@ -284,9 +284,11 @@ function. Await the call, not the constructor.
 On Python 3.11 and later, the base installation includes `serpapi[async]`.
 Each tool opens a `serpapi.AsyncClient` on first use and reuses its connection
 pool on that event loop. Keep the tool instance between calls. Concurrent
-requests can use the same pool, and cancelling one doesn't close it under
-another. When the API key changes, new calls use a new pool and the previous
-one closes after its last request.
+requests can use the same pool. If you cancel a call while the client is
+opening, the call stops waiting without interrupting other callers. If no
+callers remain, the tool closes the client once it opens. When the API key
+changes, new calls use a new pool and the previous one closes after its last
+request.
 
 The pool closes after 60 seconds without an active request, when the tool
 is discarded, or during `asyncio.run()` shutdown. The transport or server
@@ -309,7 +311,8 @@ keep the tool and use `await Runner.run(...)` on one running loop.
 If an SDK's synchronous runner stops the loop between calls, use its async
 runner with an explicit client for deterministic cleanup.
 
-Cleanup waits up to five seconds per client, including at most two retries
+Loop shutdown can still wait for client creation to finish. Once the client
+opens, cleanup waits up to five seconds, including at most two retries
 if `aclose()` is interrupted. It never repeats a search or extraction.
 Cleanup failures log a warning without exception details and don't replace
 the request outcome. The deadline bounds the tool's wait; it can't force

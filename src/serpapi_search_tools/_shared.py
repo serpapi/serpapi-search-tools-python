@@ -683,7 +683,9 @@ class SearchRuntime:
         entry.users += 1
         try:
             if not entry.opening.done():
-                await _shield_until_done(entry.opening)
+                # Let this caller cancel without cancelling startup for other
+                # callers. The last release hands unfinished startup to close().
+                await asyncio.wait((entry.opening,))
             entry.opening.result()
         except BaseException:
             if entry.opening.done() and (

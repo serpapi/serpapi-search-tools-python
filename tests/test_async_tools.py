@@ -8,6 +8,7 @@ import types
 import typing
 import warnings
 import weakref
+from concurrent.futures import ThreadPoolExecutor
 from contextvars import ContextVar
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
@@ -1062,6 +1063,44 @@ def test_unrelated_async_import_error_does_not_fall_back(monkeypatch, cause):
 
 
 @pytest.mark.skipif(sys.version_info < (3, 11), reason="native async SDK requires Python 3.11")
+def test_timeout_while_client_is_queued_preserves_other_waiters(monkeypatch):
+    release = threading.Event()
+    events = []
+
+    class Client:
+        def __init__(self, **kwargs):
+            events.append("open")
+
+        async def search(self, params):
+            events.append(params["q"])
+            return "Coffee"
+
+        async def aclose(self):
+            events.append("close")
+
+    monkeypatch.setattr(serpapi, "AsyncClient", Client)
+    tool = tools.web_search(provider="async-function", api_key="fixture")
+
+    async def run():
+        loop = asyncio.get_running_loop()
+        loop.set_default_executor(ThreadPoolExecutor(max_workers=1))
+        worker = loop.run_in_executor(None, release.wait, 3)
+        try:
+            other = asyncio.create_task(tool("coffee"))
+            with pytest.raises(TimeoutError):
+                async with asyncio.timeout(0):
+                    await tool("tea")
+            assert not worker.done()
+        finally:
+            release.set()
+        assert await worker
+        assert await other == "Coffee"
+
+    asyncio.run(run())
+    assert events == ["open", "coffee", "close"]
+
+
+@pytest.mark.skipif(sys.version_info < (3, 11), reason="native async SDK requires Python 3.11")
 @pytest.mark.parametrize(
     "scenario", ["once", "twice", "shutdown", "constructor_error", "close_error"]
 )
@@ -1071,6 +1110,7 @@ def test_cancellation_during_client_construction_closes_without_sending(
     started = threading.Event()
     release = threading.Event()
     closed = []
+    loop_errors = []
 
     class Client:
         def __init__(self, **kwargs):
@@ -1091,6 +1131,7 @@ def test_cancellation_during_client_construction_closes_without_sending(
     tool = tools.web_search(provider="async-function", api_key="fixture")
 
     async def run():
+        asyncio.get_running_loop().set_exception_handler(lambda _, ctx: loop_errors.append(ctx))
         task = asyncio.create_task(tool("tea"))
         assert await asyncio.to_thread(started.wait, 3)
         if scenario == "shutdown":
@@ -1102,11 +1143,16 @@ def test_cancellation_during_client_construction_closes_without_sending(
             if scenario == "twice":
                 await asyncio.sleep(0)
                 task.cancel()
-        release.set()
+        try:
+            done, _ = await asyncio.wait([task], timeout=0.5)
+            assert task in done
+        finally:
+            release.set()
         with pytest.raises(asyncio.CancelledError):
             await task
 
     asyncio.run(run())
+    assert not loop_errors
     assert closed == ([] if scenario == "constructor_error" else [True])
     if scenario == "close_error":
         assert "close" in caplog.text
