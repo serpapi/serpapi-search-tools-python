@@ -1,7 +1,35 @@
 from __future__ import annotations
 
+import json
+import re
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+
+
+def run_live_search(
+    factory: Callable[..., Callable[..., str]],
+    arguments: dict[str, Any],
+    *,
+    default_params: dict[str, Any] | None = None,
+    **options: Any,
+) -> str:
+    def search(params: dict[str, Any] | None) -> str:
+        tool = factory(provider="function", default_params=params, **options)
+        return tool(**arguments)
+
+    result = search(default_params)
+    if options.get("response_format") == "json":
+        error = json.loads(result).get("error")
+    else:
+        match = re.search(r"^## Error\r?\n\s*([^\r\n]+)", result, re.MULTILINE)
+        error = match[1] if match else None
+
+    if isinstance(error, str) and re.search(
+        r"^Empty results for |hasn't returned any results|returned no results", error, re.IGNORECASE
+    ):
+        return search({**(default_params or {}), "no_cache": True})
+    return result
 
 
 @dataclass(frozen=True)

@@ -143,6 +143,10 @@ hotels, flights, and travel-explore requests. The core suite runs on Python 3.14
 and checks non-empty result families, typed parameter effects, Unicode, error
 contracts, cache modes, and parameter combinations copied from the docs.
 
+The live search tests use SerpApi's cache by default. If SerpApi reports no
+results, they retry once with `no_cache=True` and apply the same assertions to
+the fresh response. Other errors fail immediately.
+
 CI also makes one real Google Light request through each of the 14 optional SDK
 adapters. These adapter tests invoke the native tool interface directly and do
 not require an LLM key. CrewAI and LangGraph currently use Python 3.13; the
